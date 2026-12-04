@@ -1,0 +1,27 @@
+<?php
+/**
+ * Collecting 양식 하나(모듈의 common/block-layout/collecting-block-one 을 테마에서 덮어씀).
+ * 모듈은 아이템 고르기 목록을 '#33: 고려인'처럼 ID 를 붙여 보이고 빈 칸 문구가 영어라서, 그리기 전에 다듬는다.
+ *
+ * @var \Laminas\View\Renderer\PhpRenderer $this
+ * @var \Collecting\Api\Representation\CollectingFormRepresentation $cForm
+ */
+$form = $cForm->getForm();
+$form->setAttribute('class', 'contribute-form');
+foreach ($form->getElements() as $element) {
+    if ($element instanceof \Laminas\Form\Element\Select) {
+        $element->setEmptyOption('— 고르세요 —');
+        $options = [];
+        foreach ($element->getValueOptions() as $value => $label) {
+            $options[$value] = is_string($label) ? preg_replace('/^#\d+:\s*/', '', $label) : $label;
+        }
+        $element->setValueOptions($options);
+    } elseif ($element instanceof \Laminas\Form\Element\Checkbox && stripos((string) $element->getLabel(), 'anonymous') !== false) {
+        $element->setLabel('이름을 공개하지 않고 익명으로 보내기');
+    } elseif ($element instanceof \Laminas\Form\Element\Submit) {
+        $element->setValue('제보 보내기');
+    }
+}
+?>
+<h2><?php echo $this->escapeHtml($cForm->label()); ?></h2>
+<?php echo $this->form($form); ?>

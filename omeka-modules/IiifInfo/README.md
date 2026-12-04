@@ -10,7 +10,8 @@
   AnnotationPage(motivation `commenting`, 대상 `캔버스#xywh=x,y,w,h`)로 넣는다. 키는 아이템의 `dcterms:identifier`,
   `canvases` 의 키는 아이템 미디어 순서(0부터)다. `source: {canvas, label}` 이 있으면 그 캔버스가 사진을 발췌한 원문 쪽이고,
   테마가 '원문에서 보기' 단추를 만든다(뷰 도우미 `iiifAnnotations($item)`).
-  주석을 고친 뒤에는 매니페스트 캐시(`files/iiif/3/{id}.allowed.manifest.json`)를 지운다.
+  이 파일은 원본(`AP-그라운딩-한뿌리다른땅/photos.json`)에서 `photos_data.py`(또는 `build_all.py`)가 만든다. 손으로 고치지 않고
+  원본을 고친 뒤 다시 만들며, 매니페스트 캐시(`files/iiif/3/{id}.allowed.manifest.json`)는 `build_all.py` 가 지운다.
 
 공개 사이트 쪽 같은 정보는 테마 `omeka-themes/hanppuri` 의 `view/omeka/site/item/show.phtml` 이 보여 준다.
 

@@ -1,6 +1,8 @@
 services:
   omekas:
-    image: giocomai/omeka-s-docker:v4.2.1
+    # giocomai/omeka-s-docker:v4.2.1 + exif (docker/omeka/Dockerfile)
+    build: ./docker/omeka
+    image: dh-web-publish-omeka:4.2.1
     depends_on:
       - omekas_db
     ports:
@@ -20,6 +22,9 @@ services:
       OMEKA_LOCALE: ko
     volumes:
       - omekas:/var/www/html/volume
+      # 이 저장소의 테마·모듈을 그대로 쓴다(docker cp 없이 파일을 고치면 바로 반영)
+      - ./omeka-themes/hanppuri:/var/www/html/volume/themes/hanppuri:ro
+      - ./omeka-modules/IiifInfo:/var/www/html/volume/modules/IiifInfo:ro
 
   omekas_db:
     image: mysql:8.4

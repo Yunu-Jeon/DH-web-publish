@@ -13,7 +13,8 @@ $this->headTitle($title);
 $hasImage = $hasPdf = false;
 foreach ($item->media() as $media) {
     $type = (string) $media->mediaType();
-    $hasImage = $hasImage || str_starts_with($type, 'image/');
+    // 소장처 IIIF 이미지 서비스로 잇는 미디어(ingester 'iiif')는 파일 유형이 비어 있지만 이미지다
+    $hasImage = $hasImage || str_starts_with($type, 'image/') || $media->ingester() === 'iiif';
     $hasPdf = $hasPdf || $type === 'application/pdf';
 }
 // IIIF 정보 패널: 매니페스트(Presentation API)와 미디어별 이미지 서비스(Image API) 주소
@@ -58,6 +59,8 @@ if ($notes) {
     ];
 }
 $itemUrl = $item->url();
+// 이용자 제보(아이템 세트 '어휘 제보', 제보하기 페이지의 Collecting 양식): 문헌 근거 자료와 구분해서 보인다
+$isContribution = (bool) array_filter($item->itemSets(), fn ($set) => $set->displayTitle() === '어휘 제보');
 ?>
 <nav class="crumbs" aria-label="위치">
     <a href="<?php echo $escape($this->url('site/resource', ['controller' => 'item', 'action' => 'browse'], true)); ?>">자료 둘러보기</a>
@@ -65,12 +68,14 @@ $itemUrl = $item->url();
     <a href="<?php echo $escape($this->url('site/resource', ['controller' => 'item', 'action' => 'browse'], ['query' => ['resource_template_id' => [$template->id()]]], true)); ?>"><?php echo $escape($template->label()); ?></a><?php endif; ?>
 </nav>
 <header class="resource-head">
-    <p class="eyebrow"><?php echo $escape($template ? $template->label() : '자료'); ?></p>
+    <p class="eyebrow"><?php echo $escape($isContribution ? '이용자 제보 · 어휘' : ($template ? $template->label() : '자료')); ?></p>
     <h1><?php echo $escape($title); ?></h1>
 </header>
-<p class="legend hint">값 옆의 표시는 근거입니다 — <span class="basis basis-report">보고</span> 문헌이 보고한 사실 ·
-    <span class="basis basis-interp">해석</span> 연구자·큐레이터의 해석 · <span class="basis basis-extra">문헌 외</span> 문헌에 없어 보탠 값 ·
-    <span class="cite-chip">출처:쪽</span> 근거 쪽수(누르면 출처)</p>
+<?php if ($isContribution): ?>
+<p class="notice contribution-note"><span class="basis basis-contrib">제보</span>
+    이용자가 보낸 말·호칭입니다. 문헌 근거가 아니라 제보자의 기억과 경험이며, 검수를 거쳐 공개했습니다.
+    <a href="<?php echo $escape($this->url('site/page', ['page-slug' => 'contribute'], true)); ?>">나도 제보하기 →</a></p>
+<?php endif; // 문헌 근거 자료의 근거 설명은 값 아래 '출처'(각주)에 있다 ?>
 <?php $this->trigger('view.show.before'); ?>
 <?php if ($hasImage): ?>
 <section class="viewer viewer-mirador" id="viewer" aria-label="이미지 뷰어(Mirador)">
@@ -97,7 +102,7 @@ $itemUrl = $item->url();
     }
     </script>
     <?php endif; ?>
-    <p class="viewer-note hint">IIIF 이미지 뷰어 Mirador<?php if ($notes): ?> · 주석 칸(Annotations)의 항목을 가리키거나 누르면 사진 속 그 개체가 노랗게 표시됩니다<?php endif; ?> · <a href="#iiif-info-title">IIIF 정보</a></p>
+    <p class="viewer-note hint">IIIF 이미지 뷰어 Mirador<?php if ($notes): ?> · 주석 칸(Annotations)의 항목을 가리키거나 누르면 사진 속 그 개체가 노랗게 표시됩니다<?php endif; ?> · <a href="#data">IIIF 주소</a></p>
 </section>
 <?php endif; ?>
 <?php if ($hasPdf): ?>
@@ -106,10 +111,51 @@ $itemUrl = $item->url();
     <p class="viewer-note hint">원문 PDF · Universal Viewer · 저작권 때문에 로그인한 사람에게만 보입니다.</p>
 </section>
 <?php endif; ?>
+<?php
+// 이 자료를 보여 주는 사진(사진 기록의 dcterms:relation 이 이 아이템을 가리킴) — 생활 장면 페이지의 '이 장면의 사진'
+$relation = $this->api()->searchOne('properties', ['term' => 'dcterms:relation'])->getContent();
+$photos = $relation ? $this->api()->search('items', [
+    'site_id' => $this->currentSite()->id(), 'has_media' => 1,
+    'property' => [['property' => $relation->id(), 'type' => 'res', 'text' => $item->id()]],
+])->getContent() : [];
+$thumb = function ($photo) use ($iiif): ?string {
+    $m = $photo->primaryMedia();
+    if (!$m) return null;
+    // 올린 사진은 Omeka 의 large 썸네일(작은 원본을 키우지 않음), 소장처 IIIF 이미지는 그쪽 서비스의 '최대 600px 안에 맞춤'
+    return $m->hasThumbnails() ? $m->thumbnailUrl('large')
+        : preg_replace('~/info\.json$~', '', (string) $m->source()) . '/full/!600,600/0/default.jpg';
+};
+?>
+<?php if ($photos): ?>
+<section class="related-photos" aria-labelledby="related-photos-title">
+    <h2 id="related-photos-title">이 <?php echo $escape($template ? $template->label() : '자료'); ?>의 사진</h2>
+    <ul class="photo-grid">
+    <?php foreach ($photos as $photo): ?>
+        <li><a class="photo-card" href="<?php echo $escape($photo->url()); ?>">
+            <?php if ($src = $thumb($photo)): ?><img src="<?php echo $escape($src); ?>" alt="" loading="lazy"><?php endif; ?>
+            <span class="photo-title"><?php echo $escape($photo->displayTitle()); ?></span>
+            <span class="photo-credit"><?php echo $escape((string) ($photo->value('dcterms:rightsHolder') ?? '')); ?></span>
+        </a></li>
+    <?php endforeach; ?>
+    </ul>
+</section>
+<?php endif; ?>
 <div class="resource-body panel">
     <?php echo $this->resourcePageBlocks($item)->getBlocks(); ?>
 </div>
+<?php if ($isContribution && $this->getHelperPluginManager()->has('api')):
+    // Collecting 의 제보 기록: 언제 · 누가(익명을 고르지 않았을 때만 이름) — 모듈의 영어 문구 대신
+    $cItem = $this->api()->searchOne('collecting_items', ['item_id' => $item->id()])->getContent();
+    if ($cItem):
+        $who = (!$cItem->anon() && $cItem->userName()) ? $cItem->displayUserName() : null;
+        if ($who === $this->translate('[private]')) { $who = null; } ?>
+<p class="contribution-meta"><?php echo $escape($cItem->created()->format('Y년 n월 j일')); ?> ‘<?php echo $escape($cItem->form()->label()); ?>’ 양식으로
+    <?php echo $who ? $escape($who) . ' 님이' : '익명으로'; ?> 보낸 제보입니다.</p>
+<?php endif; endif; ?>
 
+<?php // 기술 정보(IIIF 주소·식별자·JSON)는 방문자 화면에서 접어 둔다. #data 로 오면 펼친다. ?>
+<details class="data-panel" id="data">
+<summary>데이터로 쓰기 <small>IIIF 주소 · 식별자 · JSON</small></summary>
 <section class="iiif-info panel" aria-labelledby="iiif-info-title">
     <h2 id="iiif-info-title"><span class="iiif-mark">IIIF</span> 정보</h2>
     <p class="hint">이 주소를 IIIF 뷰어(Mirador, Universal Viewer 등)에 넣으면 같은 자료를 열 수 있습니다.</p>
@@ -127,7 +173,8 @@ $itemUrl = $item->url();
         <div>
             <dt>Omeka 아이템</dt>
             <dd>ID <code><?php echo $item->id(); ?></code>
-                <?php if ($ident = $item->value('dcterms:identifier')): ?> · 식별자 <code><?php echo $escape((string) $ident); ?></code><?php endif; ?></dd>
+                <?php if ($ident = $item->value('dcterms:identifier')): ?> · 식별자 <code><?php echo $escape((string) $ident); ?></code><?php endif; ?>
+                <a class="pill" href="<?php echo $escape($this->serverUrl($this->basePath('/api/items/' . $item->id()))); ?>" target="_blank" rel="noopener">JSON-LD</a></dd>
         </div>
         <?php $mediaList = $item->media(); ?>
         <?php if (!$mediaList): ?>
@@ -138,12 +185,14 @@ $itemUrl = $item->url();
         <?php endif; ?>
         <?php foreach ($mediaList as $n => $media):
             $type = (string) $media->mediaType();
-            $isImage = str_starts_with($type, 'image/'); ?>
+            $external = $media->ingester() === 'iiif';  // 소장처 IIIF 이미지 서비스(파일은 그쪽 서버에)
+            $isImage = str_starts_with($type, 'image/') || $external; ?>
         <div>
             <dt>캔버스 <?php echo $n + 1; ?> <small><?php echo $escape($isImage ? '이미지' : ($type === 'application/pdf' ? 'PDF' : $type)); ?><?php echo $media->isPublic() ? '' : ' · 비공개'; ?></small></dt>
             <dd>
                 <span>미디어 ID <code><?php echo $media->id(); ?></code> · <?php echo $escape($media->displayTitle()); ?></span>
-                <?php if ($isImage): $service = $iiif('3/' . $media->id()); ?>
+                <?php if ($isImage): $service = $external ? preg_replace('~/info\.json$~', '', (string) $media->source()) : $iiif('3/' . $media->id()); ?>
+                <?php if ($external): ?><span class="hint">소장처의 IIIF 이미지 서비스에서 바로 불러옵니다(이 서버에는 파일이 없음).</span><?php endif; ?>
                 <span class="iiif-row">이미지 서비스 <small>Image API 3.0</small> <code class="iiif-url"><?php echo $escape($service); ?></code><?php echo $copy($service); ?></span>
                 <span class="iiif-row">
                     <a class="pill" href="<?php echo $escape($service . '/info.json'); ?>" target="_blank" rel="noopener">info.json</a>
@@ -157,7 +206,15 @@ $itemUrl = $item->url();
         <?php endforeach; ?>
     </dl>
 </section>
+</details>
 <script>
+// '데이터로 쓰기'로 가는 링크(#data)를 누르거나 그 주소로 들어오면 접힌 칸을 펼친다
+(function () {
+    var d = document.getElementById('data');
+    function openIfData() { if (location.hash === '#data' && d) { d.open = true; } }
+    window.addEventListener('hashchange', openIfData);
+    openIfData();
+})();
 // IIIF 주소 복사 버튼(클립보드 API 가 막히면 예전 방식으로 한 번 더 시도)
 document.querySelectorAll('.copy-btn').forEach(function (b) {
     function done(ok) {
@@ -182,4 +239,4 @@ document.querySelectorAll('.copy-btn').forEach(function (b) {
     });
 });
 </script>
-<?php $this->trigger('view.show.after'); ?>
+<?php if (!$isContribution) { $this->trigger('view.show.after'); } // 제보 아이템은 위에서 한국어로 따로 보인다(Collecting 의 영어 문구 대신) ?>

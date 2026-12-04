@@ -17,10 +17,38 @@ $currentTemplate = (array) ($query['resource_template_id'] ?? []);
 $templates = $this->api()->search('resource_templates', ['sort_by' => 'id'])->getContent();
 $total = $this->api()->search('items', ['site_id' => $this->currentSite()->id(), 'limit' => 0] + array_diff_key($query, ['page' => 1, 'per_page' => 1, 'sort_by' => 1, 'sort_order' => 1]))->getTotalResults();
 $fulltext = $query['fulltext_search'] ?? '';
+// 제목: 지금 걸린 조건을 말로(검색어 · 아이템 세트 · 사진 · 종류 · 홈에서 온 속성 조건)
+$heading = '모든 자료';
+if ($fulltext !== '') {
+    $heading = '‘' . $fulltext . '’ 검색 결과';
+} elseif ($itemSetShow) {
+    $heading = $itemSet->displayTitle();
+} else {
+    $parts = [];
+    foreach ((array) ($query['property'] ?? []) as $cond) {
+        $text = (string) ($cond['text'] ?? '');
+        if (($cond['type'] ?? '') === 'res' && is_numeric($text)) {
+            try { $parts[] = $this->api()->read('items', (int) $text)->getContent()->displayTitle(); } catch (\Exception $e) {}
+        } elseif ($text !== '') {
+            $parts[] = '‘' . $text . '’';
+        }
+    }
+    if (count($currentTemplate) === 1) {
+        foreach ($templates as $t) {
+            if ((string) $t->id() === (string) reset($currentTemplate)) { $kind = $t->label(); }
+        }
+    }
+    if (!empty($query['has_media'])) {
+        $kind = '사진';
+    }
+    if ($parts || isset($kind)) {
+        $heading = trim(implode(' · ', $parts) . ' ' . ($kind ?? '자료'));
+    }
+}
 ?>
 <header class="browse-head">
     <p class="eyebrow">자료 둘러보기</p>
-    <h1><?php echo $fulltext !== '' ? '‘' . $escape($fulltext) . '’ 검색 결과' : ($itemSetShow ? $escape($itemSet->displayTitle()) : '모든 자료'); ?></h1>
+    <h1><?php echo $escape($heading); ?></h1>
     <p class="browse-count"><?php echo sprintf('%d건', $total); ?></p>
 </header>
 

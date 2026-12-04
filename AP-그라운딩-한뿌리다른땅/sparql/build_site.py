@@ -37,17 +37,37 @@ GROUPS = [
 ]
 
 
+def count_items(template_label):
+    """이 템플릿을 쓰는 공개 아이템 수(실행할 때 Omeka 에서 센다)."""
+    tpl = next(t for t in api("GET", "resource_templates", params={"per_page": 100}) if t["o:label"] == template_label)
+    url = f"{BASE}/items?" + urllib.parse.urlencode({"resource_template_id": tpl["o:id"], "per_page": 1, "is_public": 1})
+    with urllib.request.urlopen(url) as r:
+        return int(r.headers.get("Omeka-S-Total-Results", 0))
+
+
+def count_evidence():
+    """값 단위 근거(근거 그래프의 rdf:Statement) 수."""
+    q = ("PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> SELECT (COUNT(?s) AS ?n) "
+         "FROM <https://yunu-jeon.github.io/DH-Korean-Diaspora/graph/evidence> WHERE { ?s a rdf:Statement }")
+    req = urllib.request.Request("http://localhost:8000/sparql?query=" + urllib.parse.quote(q),
+                                 headers={"Accept": "application/sparql-results+json"})
+    with urllib.request.urlopen(req) as r:
+        return int(json.load(r)["results"]["bindings"][0]["n"]["value"])
+
+
 def intro_html():
-    """머리말(정적 사이트 홈 소개와 같은 위계) + 데이터 규모 알약. 검색 칸은 바로 아래 Sparql 블록."""
+    """방문자용 머리말 + 데이터 규모(실행할 때 센 수). 예제 질의가 바로 아래, 질의 칸은 그 아래."""
+    stats = [(count_items("생활 장면"), "생활 장면"), (count_items("어휘"), "어휘"), (count_items("생활 대상"), "생활 대상"),
+             (count_items("장소"), "장소"), (count_items("문화권"), "문화권"), (count_items("출처"), "출처 문헌"),
+             (count_evidence(), "값마다 단 근거")]
     return "\n".join([
-        '<p class="eyebrow">SPARQL 검색</p>',
-        "<h1>그라운딩 결과를 질의로 찾기</h1>",
-        '<p class="lead">10주차 기술규칙(AP)으로 만든 그라운딩 결과와, 값마다 달아 둔 근거를 SPARQL 로 검색합니다. '
-        "아래 예제를 누르면 질의가 검색 칸에 채워지고 결과가 바로 나옵니다. 질의를 고쳐 다시 검색할 수 있습니다.</p>",
-        '<ul class="stat-row">'
-        '<li class="stat"><b>40</b>생활 장면</li><li class="stat"><b>34</b>어휘</li><li class="stat"><b>26</b>생활 대상</li>'
-        '<li class="stat"><b>18</b>장소</li><li class="stat"><b>3</b>문화권</li><li class="stat"><b>13</b>출처</li>'
-        '<li class="stat"><b>922</b>값 단위 근거</li></ul>',
+        '<p class="eyebrow">데이터와 방법 · 연구자용 검색</p>',
+        "<h1>아카이브를 질의로 직접 찾기</h1>",
+        '<p class="lead">이 아카이브의 모든 자료는 서로 이어진 데이터(지식그래프)로도 공개되어 있습니다. '
+        "질의 언어 SPARQL 로 ‘하와이 한인의 먹는 것 장면’, ‘해석이 들어간 값과 그 근거’처럼 원하는 조건을 걸어 찾을 수 있습니다. "
+        "SPARQL 을 몰라도 아래 예제를 누르면 질의와 결과가 함께 나옵니다.</p>",
+        '<p class="hint">우리말로 묻고 싶다면 <a href="/s/hanppuri/page/ask">자료에게 묻기</a>를 쓰세요.</p>',
+        '<ul class="stat-row">' + "".join(f'<li class="stat"><b>{n}</b>{label}</li>' for n, label in stats) + "</ul>",
     ])
 
 
@@ -58,8 +78,8 @@ def examples_html():
     rest = [by_id[i] for i in by_id if not any(i in ids for _, ids in GROUPS)]
     if rest:
         grouped.append(("그 밖의 질의", rest))
-    out = ['<div class="section-title"><h2>예제 질의</h2>'
-           f'<p>그라운딩 그래프 <code>…/graph/grounding</code> · 값 단위 근거 그래프 <code>…/graph/evidence</code></p></div>']
+    out = ['<div class="section-title"><h2>예제로 시작하기</h2>'
+           '<p>누르면 아래 질의 칸에 채워지고 결과가 나옵니다</p></div>']
     for name, items in grouped:
         out.append(f'<div class="example-group"><h3>{html.escape(name)}</h3><ul class="example-grid">')
         for n, q in items:
@@ -82,8 +102,8 @@ def main():
         "o:site": {"o:id": site["o:id"]}, "o:title": "SPARQL 검색", "o:slug": PAGE_SLUG, "o:is_public": True,
         "o:block": [
             {"o:layout": "html", "o:data": {"html": intro_html()}},
+            {"o:layout": "html", "o:data": {"html": examples_html()}},   # 예제가 먼저(빈 질의 칸보다)
             {"o:layout": "sparql", "o:data": {"interface": "default"}},
-            {"o:layout": "html", "o:data": {"html": examples_html()}},
         ],
     }
     pages = [p for p in api("GET", "site_pages", params={"site_id": site["o:id"]}) if p["o:slug"] == PAGE_SLUG]

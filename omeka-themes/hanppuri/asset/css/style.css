@@ -125,6 +125,22 @@ main { display: block; max-width: 1200px; margin: 0 auto; padding: 28px 16px 120
 .basis-report { color: var(--ink-2); }
 .basis-interp { color: var(--interp); border-color: var(--interp); border-style: dashed; }
 .basis-extra { background: var(--pending-bg); color: var(--pending); border-color: transparent; }
+/* 이용자 제보: 문헌 근거 표시(보고·해석·문헌 외)와 다른 색 */
+.basis-contrib { background: var(--surface-2); color: var(--accent); border-color: var(--accent); }
+.contribution-note { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; }
+.contribution-meta { margin-top: 16px; color: var(--ink-2); font-size: 0.92rem; }
+.contribution-meta h3 { font-size: 1rem; margin: 0 0 6px; }
+/* 제보 양식(Collecting): 한 줄에 칸 하나, 넓은 입력 */
+.contribute-form { display: grid; gap: 14px; max-width: 44rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px 22px; box-shadow: var(--shadow); }
+.contribute-form > div:first-child { color: var(--ink-2); font-size: 0.95rem; }
+.contribute-form > div:first-child ul { margin: 6px 0 0; padding-left: 1.2em; }
+.contribute-form .field { display: grid; gap: 6px; }
+.contribute-form .field-meta label { font-weight: 700; color: var(--ink); }
+.contribute-form .field.required .field-meta label::after { content: " *"; color: var(--accent); }
+.contribute-form input[type=text], .contribute-form textarea, .contribute-form select { width: 100%; box-sizing: border-box; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg); color: var(--ink); padding: 9px 12px; font: inherit; }
+.contribute-form textarea { min-height: 6rem; resize: vertical; }
+.contribute-form input:focus, .contribute-form textarea:focus, .contribute-form select:focus { outline: 3px solid var(--accent); outline-offset: 1px; }
+.contribute-form [type=submit] { justify-self: start; background: var(--ink); color: var(--bg); border-color: var(--ink); font-weight: 700; padding: 10px 22px; }
 .cite-chip { display: inline-block; font-family: var(--font-mono); font-size: 0.72rem; padding: 1px 8px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line); color: var(--ink-2); text-decoration: none; white-space: nowrap; line-height: 1.7; }
 a.cite-chip:hover { border-color: var(--accent); color: var(--accent); }
 .empty { padding: 22px; border: 1.5px dashed var(--line); border-radius: var(--radius); color: var(--ink-3); text-align: center; background: var(--surface-2); }
@@ -235,6 +251,23 @@ a.cite-chip:hover { border-color: var(--accent); color: var(--accent); }
 .resource-body table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
 .resource-body th, .resource-body td { text-align: left; padding: 8px 10px; border-top: 1px solid var(--line); vertical-align: top; }
 @media (max-width: 640px) { .property { grid-template-columns: 1fr; } .resource-body { padding: 4px 14px; } }
+/* 각주식 근거: 값 끝의 작은 번호 → 아래 '출처' 목록 */
+.fn-ref { font-size: 0.7em; line-height: 0; margin-left: 2px; font-family: var(--font-mono); }
+.fn-ref a { color: var(--accent); text-decoration: none; padding: 0 1px; }
+.fn-ref a:hover, .fn-ref a:focus-visible { text-decoration: underline; }
+.value .basis { margin-left: 6px; }
+.footnotes { border-top: 1px solid var(--line); margin-top: 6px; padding: 14px 0 6px; }
+.footnotes h2 { font-size: 1rem; margin: 0 0 8px; color: var(--ink-2); }
+.footnotes ol { margin: 0; padding-left: 1.6em; display: grid; gap: 4px; font-size: 0.92rem; color: var(--ink-2); }
+.footnotes li:target { background: var(--surface-2); border-radius: 6px; }
+.footnotes .hint { margin: 10px 0 0; font-size: 0.85rem; }
+.evidence-detail { margin-top: 12px; font-size: 0.9rem; }
+.evidence-detail summary, .data-panel > summary { cursor: pointer; font-weight: 700; color: var(--ink-2); }
+.evidence-detail .table-wrap { overflow-x: auto; margin-top: 8px; }
+/* 데이터로 쓰기(IIIF 주소·식별자·JSON): 접힌 칸 */
+.data-panel { margin-top: 20px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 20px; }
+.data-panel > summary small { font-weight: 400; color: var(--ink-3); margin-left: 6px; }
+.data-panel .iiif-info { margin-top: 12px; border: 0; box-shadow: none; padding: 0; background: transparent; }
 input[type=text], input[type=search], input[type=number], select { font: inherit; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; }
 
 /* ===== 자료에게 묻기(자연어 → SPARQL → 자연어, asset/js/ask.js) ===== */
@@ -358,6 +391,10 @@ main.mirador-viewer { max-width: none; margin: 0; padding: 0; }
 .photo-card:hover img { transform: scale(1.03); }
 .photo-title { display: block; padding: 12px 16px 0; font-family: var(--font-serif); font-size: 1.1rem; font-weight: 600; }
 .photo-credit { display: block; padding: 2px 16px 14px; font-size: 0.8rem; color: var(--ink-3); }
+/* 생활 장면 페이지의 '이 장면의 사진' */
+.related-photos { margin: 0 0 20px; }
+.related-photos h2 { font-size: 1.15rem; margin: 0 0 12px; }
+.related-photos .photo-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); }
 /* 더 깊이 보기 */
 .path-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); margin: 0; padding: 0; list-style: none; }
 .path-card { display: flex; flex-direction: column; gap: 4px; height: 100%; padding: 16px 18px; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius-sm); text-decoration: none; }

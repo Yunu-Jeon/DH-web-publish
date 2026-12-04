@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""사진 아이템과 사진 속 개체 주석(IiifInfo 모듈의 data/annotations.json)을 SPARQL 로 찾을 수 있는 Turtle 로 내보낸다.
+"""사진 아이템과 사진 속 개체 주석(원본: ../photos.json, photos_data.py 로 읽음)을 SPARQL 로 찾을 수 있는 Turtle 로 내보낸다.
 '자료에게 묻기'가 사진·사진 속 장면을 트리플로 검색하는 데 쓴다. 주석은 W3C Web Annotation(oa:) 모양으로 적는다.
 
   ph:photo-1061 a foaf:Image ; dcterms:title "…" ; rico:identifier "record:…" ;
@@ -24,7 +24,9 @@ SITE = "http://localhost:8000"
 BASE = f"{SITE}/api"
 KEY = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
 OUT = Path(sys.argv[2])
-NOTES = json.loads((Path(__file__).resolve().parents[2] / "omeka-modules/IiifInfo/data/annotations.json").read_text(encoding="utf-8"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import photos_data  # noqa: E402  (원본 photos.json → 캔버스별 주석)
+NOTES = photos_data.annotations()
 PH = Namespace("https://yunu-jeon.github.io/DH-Korean-Diaspora/graph/photos/")
 RIC = Namespace("http://archives.nanet.go.kr/id/")          # 그라운딩 그래프의 자원 IRI(ric:group-hawaii, ric:concept-kimchi …)
 DIA = Namespace("https://yunu-jeon.github.io/DH-Korean-Diaspora/ns#")

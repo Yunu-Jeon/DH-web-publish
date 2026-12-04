@@ -1,8 +1,11 @@
 <?php
 /**
- * Omeka 의 값 목록(common/resource-values)을 테마에서 덮어쓴 것.
- * 값 주석(근거(provenance) 템플릿)을 말풍선 대신 값 바로 옆에 보인다:
- * 값 종류(보고·해석·문헌 외) 배지, 근거 쪽수(출처 아이템으로 이어짐), 값 메모.
+ * Omeka 의 값 목록(common/resource-values)을 테마에서 덮어쓴 것. 방문자가 읽는 화면.
+ * 값 주석(근거(provenance) 템플릿)은 각주로 보인다:
+ * - 값 끝에 작은 번호¹ → 아래 '출처'에 "이덕희(2012), 「…」, 222쪽" (출처 아이템으로 이어짐)
+ * - 문헌이 보고한 사실(보고)은 기본이라 표시하지 않고, 해석·문헌 외 값에만 작은 표시
+ * - 값 단위 근거 전체(값 종류·쪽수·메모)는 접힌 '근거 자세히 보기' 표에
+ * 식별자·속성 용어 같은 기술 정보는 item/show.phtml 의 '데이터로 쓰기'로 옮겼다.
  */
 $translate = $this->plugin('translate');
 $escape = $this->plugin('escapeHtml');
@@ -13,50 +16,65 @@ $filterLocale = (bool) $this->fallbackSetting('filter_locale_values', ['site'], 
 $showValueAnnotations = (bool) $this->fallbackSetting('show_value_annotations', ['site'], true);
 $lang = $this->lang();
 $basisClass = ['보고' => 'basis-report', '해석' => 'basis-interp', '문헌 외' => 'basis-extra'];
+$basisHelp = ['해석' => '연구자·큐레이터의 해석', '문헌 외' => '문헌에 없어 보탠 값'];
 
-// 값 주석 하나 → 근거 칩 HTML. 근거 쪽수("kwon2020:107")의 앞부분이 출처 아이템의 식별자와 같으면 그 아이템으로 잇는다.
-$evidence = function ($annotation) use ($escape, $escapeAttr, $basisClass): string {
-    $out = [];
-    $basis = $annotation->value('dia:basis');
-    if ($basis) {
-        $b = (string) $basis;
-        $out[] = sprintf('<span class="basis %s" title="값 종류">%s</span>', $basisClass[$b] ?? '', $escape($b));
-    }
+// 방문자 화면에서 감추는 속성: 식별자(데이터로 쓰기에), 근거 쪽수·근거 출처(각주와 출처 목록이 대신함)
+$hiddenTerms = ['dcterms:identifier', 'dia:citation'];
+
+// 각주: "lee2012:222" 하나에 번호 하나
+$notes = [];        // key → ['n', 'label', 'url']
+$rows = [];         // 근거 자세히 보기 표의 줄
+$sourceLabel = function ($res): string {
+    $who = (string) ($res->value('dcterms:creator') ?? '');
+    $who = preg_replace('/\s*\(.*\)$/u', '', $who);
+    $year = mb_substr((string) ($res->value('dcterms:date') ?? ''), 0, 4);
+    return trim($who . ($year ? "($year)" : ''));
+};
+$footnote = function ($annotation, $label, $valueText) use (&$notes, &$rows, $sourceLabel): array {
     $sources = [];
     foreach ($annotation->value('prov:wasDerivedFrom', ['all' => true]) as $src) {
-        $res = $src->valueResource();
-        if ($res) {
-            $id = (string) $res->value('dcterms:identifier');
-            $sources[$id] = $res;
+        if ($res = $src->valueResource()) {
+            $sources[(string) $res->value('dcterms:identifier')] = $res;
         }
     }
-    $used = [];
+    $nums = [];
+    $pages = [];
     foreach ($annotation->value('prov:atLocation', ['all' => true]) as $loc) {
-        $page = (string) $loc;
-        $sid = explode(':', $page, 2)[0];
-        if (isset($sources[$sid])) {
-            $used[$sid] = true;
-            $out[] = sprintf('<a class="cite-chip" href="%s" title="%s">%s</a>', $escapeAttr($sources[$sid]->url()), $escapeAttr($sources[$sid]->displayTitle()), $escape($page));
-        } else {
-            $out[] = sprintf('<span class="cite-chip">%s</span>', $escape($page));
+        $key = (string) $loc;
+        [$sid, $page] = array_pad(explode(':', $key, 2), 2, '');
+        $res = $sources[$sid] ?? null;
+        if (!isset($notes[$key])) {
+            $who = $res ? $sourceLabel($res) : $sid;
+            $where = preg_match('/^\d+(-\d+)?$/', $page) ? "{$page}쪽" : $page;
+            $notes[$key] = [
+                'n' => count($notes) + 1,
+                'who' => $who ?: $sid,
+                'title' => $res ? $res->displayTitle() : '',
+                'where' => $where,
+                'url' => $res ? $res->url() : null,
+            ];
         }
+        $nums[] = $notes[$key]['n'];
+        $pages[] = ($notes[$key]['who']) . ' ' . $notes[$key]['where'];
     }
-    foreach ($sources as $sid => $res) {
-        if (!isset($used[$sid])) {
-            $out[] = sprintf('<a class="cite-chip" href="%s" title="%s">%s</a>', $escapeAttr($res->url()), $escapeAttr($res->displayTitle()), $escape($sid ?: $res->displayTitle()));
-        }
-    }
-    $html = $out ? '<span class="evidence">' . implode('', $out) . '</span>' : '';
-    foreach ($annotation->value('skos:editorialNote', ['all' => true]) as $note) {
-        $html .= '<span class="value-note">' . $escape((string) $note) . '</span>';
-    }
-    return $html;
+    $basis = (string) ($annotation->value('dia:basis') ?? '');
+    $memo = array_map('strval', $annotation->value('skos:editorialNote', ['all' => true]));
+    $rows[] = ['label' => $label, 'value' => $valueText, 'basis' => $basis, 'pages' => $pages, 'memo' => $memo];
+    $nums = array_values(array_unique($nums));
+    sort($nums);
+    return ['nums' => $nums, 'basis' => $basis, 'memo' => $memo];
 };
 
 $filterLocaleCallback = function ($value) use ($lang) {
     $valueLang = $value->lang();
     return $valueLang == '' || strcasecmp($valueLang, $lang) === 0;
 };
+
+// 템플릿이 없는 이용자 제보(Collecting 양식) 아이템: 양식의 물음에 맞춘 우리말 이름
+$contributionLabels = ['dcterms:spatial' => '문화권', 'dcterms:coverage' => '쓰던 곳', 'dcterms:temporal' => '쓰던 때',
+                       'dcterms:description' => '알게 된 경위·기억', 'dcterms:title' => '말·호칭'];
+// 템플릿에 우리말 이름이 없고 Omeka 번역도 영어로 남는 속성
+$plainLabels = ['dcterms:alternative' => '원래 제목'];
 ?>
 <?php if (count($values) > 0): ?>
 <dl class="values-list">
@@ -66,14 +84,34 @@ foreach ($values as $term => $propertyData):
     if ($filterLocale) {
         $propertyValues = array_filter($propertyValues, $filterLocaleCallback);
     }
-    if (!$propertyValues) {
+    $property = $propertyData['property'];
+    if (!$propertyValues || in_array($property->term(), $hiddenTerms, true)) {
         continue;
     }
-    $property = $propertyData['property'];
-    $propertyLabel = $propertyData['alternate_label'] ?: $translate($property->label());
+    // 근거 출처(출처 아이템으로 잇는 dcterms:source)는 각주의 출처 목록과 겹치므로 감춘다. 외부 주소(URI) 출처는 남긴다.
+    if ($property->term() === 'dcterms:source' && !array_filter($propertyValues, fn ($v) => strpos($v->type(), 'resource') === false)
+        && array_filter($propertyValues, fn ($v) => $v->valueAnnotation())) {
+        foreach ($propertyValues as $v) {
+            if ($v->valueAnnotation()) {
+                $footnote($v->valueAnnotation(), $propertyData['alternate_label'] ?: $translate($property->label()), (string) $v);
+            }
+        }
+        continue;
+    }
+    $propertyLabel = $propertyData['alternate_label']
+        ?: (!$resource->resourceTemplate() && isset($contributionLabels[$property->term()]) ? $contributionLabels[$property->term()]
+        : ($plainLabels[$property->term()] ?? $translate($property->label())));
+    // 페이지 제목(h1)과 같은 값 하나뿐인 칸(장면 제목 등)은 되풀이하지 않는다. 근거는 '근거 자세히 보기' 표에 남긴다.
+    if (count($propertyValues) === 1 && (string) reset($propertyValues) === $resource->displayTitle()) {
+        $only = reset($propertyValues);
+        if ($only->valueAnnotation() && $showValueAnnotations) {
+            $footnote($only->valueAnnotation(), $propertyLabel, (string) $only);
+        }
+        continue;
+    }
 ?>
     <div class="property">
-        <dt><?php echo $escape($propertyLabel); ?> <small class="field-term"><?php echo $escape($property->term()); ?></small></dt>
+        <dt><?php echo $escape($propertyLabel); ?></dt>
         <dd class="values">
         <?php foreach ($propertyValues as $value):
             $valueType = $value->type();
@@ -87,12 +125,17 @@ foreach ($values as $term => $propertyData):
             } else {
                 $class[] = $escape(str_replace(['_', ':'], '-', $valueType));
             }
+            $fn = ($valueAnnotation && $showValueAnnotations) ? $footnote($valueAnnotation, $propertyLabel, (string) $value) : null;
         ?>
             <div class="<?php echo implode(' ', $class); ?>" lang="<?php echo $escape($valueLang); ?>">
-                <span class="value-content"><?php echo $filterLocale ? $value->asHtml($lang) : $value->asHtml(); ?></span>
+                <span class="value-content"><?php echo $filterLocale ? $value->asHtml($lang) : $value->asHtml();
+                if ($fn && $fn['nums']): ?><sup class="fn-ref"><?php
+                    echo implode(',', array_map(fn ($n) => sprintf('<a href="#fn-%d" aria-label="출처 %d">%d</a>', $n, $n, $n), $fn['nums']));
+                ?></sup><?php endif; ?></span>
+                <?php if ($fn && isset($basisHelp[$fn['basis']])): ?><span class="basis <?php echo $basisClass[$fn['basis']]; ?>" title="<?php echo $escapeAttr($basisHelp[$fn['basis']]); ?>"><?php echo $escape($fn['basis']); ?></span><?php endif; ?>
                 <?php if ($showLocale && $valueLang): ?><span class="language"><?php echo $escape($valueLang); ?></span><?php endif; ?>
                 <?php if (!$value->isPublic()): ?><span class="badge">비공개</span><?php endif; ?>
-                <?php if ($valueAnnotation && $showValueAnnotations): ?><?php echo $evidence($valueAnnotation); ?><?php endif; ?>
+                <?php if ($fn && $fn['basis'] === '해석'): foreach ($fn['memo'] as $memo): ?><span class="value-note"><?php echo $escape($memo); ?></span><?php endforeach; endif; ?>
                 <?php $this->trigger('view.show.value', ['value' => $value]); ?>
             </div>
         <?php endforeach; ?>
@@ -100,4 +143,39 @@ foreach ($values as $term => $propertyData):
     </div>
 <?php endforeach; ?>
 </dl>
+<?php if ($notes): ?>
+<section class="footnotes" aria-labelledby="footnotes-title">
+    <h2 id="footnotes-title">출처</h2>
+    <ol>
+    <?php foreach ($notes as $note): ?>
+        <li id="fn-<?php echo $note['n']; ?>"><?php
+            echo $escape($note['who']);
+            if ($note['title']) {
+                echo ', ' . ($note['url'] ? sprintf('<a href="%s">「%s」</a>', $escapeAttr($note['url']), $escape($note['title'])) : '「' . $escape($note['title']) . '」');
+            }
+            echo $note['where'] !== '' ? ', ' . $escape($note['where']) : '';
+        ?></li>
+    <?php endforeach; ?>
+    </ol>
+    <p class="hint">본문의 작은 번호가 근거 문헌입니다. 표시가 없는 값은 문헌이 보고한 사실이고,
+        <span class="basis basis-interp">해석</span>은 연구자·큐레이터의 해석, <span class="basis basis-extra">문헌 외</span>는 문헌에 없어 보탠 값입니다.</p>
+    <details class="evidence-detail">
+        <summary>근거 자세히 보기 — 값마다 근거 종류와 쪽수</summary>
+        <div class="table-wrap"><table>
+            <thead><tr><th scope="col">항목</th><th scope="col">값</th><th scope="col">근거 종류</th><th scope="col">근거 쪽수</th><th scope="col">메모</th></tr></thead>
+            <tbody>
+            <?php foreach ($rows as $row): ?>
+                <tr>
+                    <td><?php echo $escape($row['label']); ?></td>
+                    <td><?php echo $escape(mb_strimwidth($row['value'], 0, 90, '…')); ?></td>
+                    <td><?php if ($row['basis']): ?><span class="basis <?php echo $basisClass[$row['basis']] ?? ''; ?>"><?php echo $escape($row['basis']); ?></span><?php endif; ?></td>
+                    <td><?php echo $escape(implode(' · ', $row['pages'])); ?></td>
+                    <td><?php echo $escape(implode(' ', $row['memo'])); ?></td>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table></div>
+    </details>
+</section>
+<?php endif; ?>
 <?php endif; ?>

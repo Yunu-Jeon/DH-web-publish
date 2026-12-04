@@ -1,0 +1,183 @@
+{
+  "_설명": "사진의 원본 데이터. 글 데이터는 DH-Korean-Diaspora/site-data/archive.js, 사진은 여기. id 는 Omeka 아이템의 dcterms:identifier. excerpt 가 있으면 출처 PDF 에서 오려 낸 사진(비공개)으로 만들고, 원문 쪽 위 발췌 부분(핫스팟)은 rect 에서 계산한다. objects = 사진 속 개체 주석(xywh 는 원본 이미지 픽셀). subjects 는 그라운딩 그래프의 개체 ID. 고친 뒤에는 py build_all.py <키 JSON>",
+  "photos": [
+    {
+      "id": "record:commons-osaka-koreatown-street-2022",
+      "objects": [
+        {"label": "「大阪コリアタウン」 현수막", "text": "일본어 가타카나 '코리아타운' 아래 한글 '코리아타운'을 함께 적고 오방색 띠를 둘렀다.", "xywh": "70,19,145,288", "subjects": ["place:osaka-ikuno"]},
+        {"label": "정문 「KOREA TOWN」 간판", "text": "상점가 입구 문. 태극 문양 두 개 사이에 영문 이름을 걸었다.", "xywh": "525,192,243,102"},
+        {"label": "청사초롱 모양 가로등", "text": "기와지붕 모양 갓과 태극 문양을 단 등. 거리 양쪽에 줄지어 있다.", "xywh": "294,32,90,96"},
+        {"label": "「진미 眞味」 간판", "text": "한글과 한자를 나란히 쓴 반찬·김치 가게 간판.", "xywh": "902,314,122,109"},
+        {"label": "상점가의 인파", "text": "주말에 상점가를 찾은 사람들.", "xywh": "256,486,845,367"}
+      ]
+    },
+    {
+      "id": "record:commons-osaka-koreatown-kimchi-shop-2022",
+      "objects": [
+        {"label": "반찬 진열대", "text": "김치와 나물·젓갈을 스테인리스 통에 담아 무게로 판다.", "xywh": "192,256,934,560", "subjects": ["concept:kimchi"]},
+        {"label": "「ケジャン」 이름표", "text": "게장을 가타카나로 적었다. 한국어 이름을 그대로 옮긴 차용어.", "xywh": "653,614,105,96"},
+        {"label": "「ヤンニョンジャン」 이름표", "text": "양념장. 한국어 발음을 가타카나로 옮겼다.", "xywh": "422,742,160,77"},
+        {"label": "「ネギ」 이름표", "text": "파(파김치·파무침). 이쪽은 일본어 이름을 썼다.", "xywh": "538,646,109,90"},
+        {"label": "「ぜんまいナムル」 이름표", "text": "고사리나물. 일본어 'ぜんまい'(고사리)에 한국어 '나물'을 붙였다.", "xywh": "855,550,86,77"},
+        {"label": "「ケジャンあります」 안내", "text": "'게장 있습니다'를 손글씨로 써 붙였다.", "xywh": "829,10,92,86"},
+        {"label": "「돌김」 상품", "text": "한글 이름표를 그대로 단 김.", "xywh": "1103,115,56,45"},
+        {"label": "계량 저울", "text": "반찬을 달아 파는 저울.", "xywh": "198,218,96,64"}
+      ]
+    },
+    {
+      "id": "material:diamond-k-kimchi-ad",
+      "excerpt": {"title": "다이아몬드 케이 김치 『국민보』 광고", "type": "신문 지면", "date": "1930년대", "group": "group:hawaii", "source": "lee2014", "pdf_page": 7, "printed_page": 79, "caption_no": 1, "caption": "다이아몬드 케이 김치 『국민보』 광고(1930년대)", "rect": [79, 100, 403, 273], "description": "하와이 한인 신문 『국민보』에 실린 김치 회사 광고. 'KIM CHEE' 상표와 다이아몬드 K 로고를 달았다. 이덕희(2014)의 '사진 1'."},
+      "objects": [
+        {"label": "「KIM CHEE」 상표", "text": "김치를 하와이 영어 표기 'Kim Chee'로 적었다.", "xywh": "55,85,330,75", "subjects": ["concept:kimchi", "label:kim-chee", "scene:hawaii-kimchi-brands"]},
+        {"label": "다이아몬드 K 로고", "text": "마름모 안의 K. '다이아몬드 케이' 상표 이름의 근거.", "xywh": "145,180,155,150"},
+        {"label": "전화번호", "text": "광고 아래쪽 'PHONE' 표기와 세로쓰기 한자 숫자 번호.", "xywh": "425,100,45,265"},
+        {"label": "세로쓰기 한글 광고문", "text": "김치 회사의 사업 경험과 주문을 받는다는 내용. 『국민보』 지면의 국한문 세로쓰기.", "xywh": "600,40,340,470"}
+      ]
+    },
+    {
+      "id": "record:lee2014-photo2-the-friend-1914",
+      "excerpt": {"title": "『The Friend』 기사 사진: 세 민족 학생의 야외극", "type": "잡지 지면", "date": "1914-12", "group": "group:hawaii", "source": "lee2014", "pdf_page": 9, "printed_page": 81, "caption_no": 2, "caption": "『The Friend』(조합교회 월간지) 기사 사진(1914년 12월)", "rect": [80, 100, 403, 315], "description": "하와이 조합교회 월간지 『The Friend』 1914년 12월호. 가와이아하오 여학교 50주년 야외극에서 일본·중국·한국 학생들이 자기 나라 옷을 입고 춤추는 장면. 이덕희(2014)의 '사진 2'."},
+      "objects": [
+        {"label": "『The Friend』 1914년 12월호 271쪽", "text": "하와이 조합교회 월간지의 머리글.", "xywh": "10,40,950,30"},
+        {"label": "기사 제목", "text": "가와이아하오 여학교(Kawaiahao Seminary) 50주년 기념 행사.", "xywh": "20,90,930,115"},
+        {"label": "일본 학생들의 장면", "text": "기모노를 입은 학생들(Japanese).", "xywh": "20,230,255,190"},
+        {"label": "중국 학생들의 장면", "text": "Chinese.", "xywh": "283,230,350,190"},
+        {"label": "한국 학생들의 장면", "text": "흰 한복을 입은 한인 학생들(Korean).", "xywh": "642,230,305,190"},
+        {"label": "태극 문양", "text": "한국 장면 위에 넣은 표지.", "xywh": "618,248,40,40"},
+        {"label": "국화 문양", "text": "일본 장면 위에 넣은 표지.", "xywh": "263,246,38,38"}
+      ]
+    },
+    {
+      "id": "record:lee2014-photo3-korean-girls-seminary-1917",
+      "excerpt": {"title": "한인여학원 학생의 광화문 모형 장식 수레", "type": "사진", "date": "1917-02", "group": "group:hawaii", "source": "lee2014", "pdf_page": 10, "printed_page": 82, "caption_no": 3, "caption": "한인여학원 학생의 광화문 모형 장식 수레(1917년 2월)", "rect": [80, 100, 403, 308], "description": "미드퍼시픽학교 축제 행렬에 한인여학원(Korean Girls' Seminary) 학생들이 광화문 모형으로 꾸민 수레와 함께 섰다. 이덕희(2014)의 '사진 3'."},
+      "objects": [
+        {"label": "광화문 모형", "text": "석축 위에 이층 누각을 올린 광화문 모형으로 수레를 꾸몄다.", "xywh": "125,15,240,320"},
+        {"label": "「KOREAN GIRLS SEMINARY」 현수막", "text": "한인여학원 이름과 작은 태극기.", "xywh": "432,112,215,95", "subjects": ["scene:hawaii-first-schools"]},
+        {"label": "성조기", "text": "수레 앞쪽의 미국 국기.", "xywh": "55,250,50,110"},
+        {"label": "한복 입은 학생들", "text": "한인여학원 학생들. 흰 저고리와 치마, 서양식 원피스가 섞여 있다.", "xywh": "0,195,830,385"},
+        {"label": "수레를 끄는 말", "text": "행렬용 장식 수레.", "xywh": "835,310,134,180"}
+      ]
+    },
+    {
+      "id": "record:lee2014-photo4-hyung-jay-club-1934",
+      "excerpt": {"title": "형제클럽 공연 순서지", "type": "공연 순서지", "date": "1934", "group": "group:hawaii", "source": "lee2014", "pdf_page": 13, "printed_page": 85, "caption_no": 4, "caption": "형제클럽 공연 순서지(1934)", "rect": [79, 100, 393, 489], "description": "형제클럽(Hyung Jay Club)이 올린 연극 「My Sister」와 춤 공연의 손글씨 순서지. 이덕희(2014)의 '사진 4'."},
+      "objects": [
+        {"label": "제목: PROGRAM · Hyung Jay Club Presents “My Sister”", "text": "형제클럽 공연 「My Sister」의 순서지.", "xywh": "280,95,390,190"},
+        {"label": "태극 문양(왼쪽)", "text": "", "xywh": "60,145,110,105"},
+        {"label": "태극 문양(오른쪽)", "text": "", "xywh": "720,130,115,115"},
+        {"label": "한복 입은 인물 그림", "text": "", "xywh": "155,255,85,140"},
+        {"label": "1934 · 입장료 .50", "text": "연도와 입장료, 'Cleared $100' 메모.", "xywh": "700,20,240,270"},
+        {"label": "I. Polish Dance", "text": "", "xywh": "40,415,820,95"},
+        {"label": "II. The Obedient Princess", "text": "", "xywh": "40,520,880,175"},
+        {"label": "III. My Sister", "text": "배역과 출연자 이름.", "xywh": "40,700,800,330"},
+        {"label": "IV. Korean Dance", "text": "", "xywh": "40,1030,820,100"}
+      ]
+    },
+    {
+      "id": "record:commons-tashkent-korean-food-market-2009",
+      "objects": [
+        {"label": "당근채 더미", "text": "가늘게 채 썬 당근을 양념에 버무린 고려인 반찬. 한국 시장 반찬이라기보다 중앙아시아 시장의 ‘코리안 샐러드’로 팔린다.", "xywh": "510,1000,700,440", "subjects": ["concept:carrot-kimchi"]},
+        {"label": "당근채(오른쪽 위)", "text": "같은 당근채를 다른 대야에도 쌓았다.", "xywh": "1440,665,380,175", "subjects": ["concept:carrot-kimchi"]},
+        {"label": "오이무침", "text": "오이와 당근을 함께 버무린 반찬.", "xywh": "0,880,570,200"},
+        {"label": "비트무침", "text": "붉은 비트를 채 썰어 버무렸다.", "xywh": "95,645,450,200"},
+        {"label": "양배추·당면 샐러드", "text": "양배추, 당면, 오이를 섞은 반찬.", "xywh": "1190,995,700,400"},
+        {"label": "저울", "text": "반찬을 달아 파는 전자저울.", "xywh": "490,740,170,55"},
+        {"label": "「QURUQ MEVALAR」 간판", "text": "우즈베크어로 ‘말린 과일’. 시장의 다른 매대.", "xywh": "1075,410,105,50"},
+        {"label": "「SUT VA SUT MAXSULOTLARI」 간판", "text": "우즈베크어로 ‘우유와 유제품’.", "xywh": "1640,330,255,70"}
+      ]
+    },
+    {
+      "id": "record:commons-koryo-carrot-salad-2012",
+      "objects": [
+        {"label": "당근채", "text": "가늘게 채 썬 당근을 기름·식초·마늘·고춧가루로 버무린 고려인 음식. 러시아어로 ‘코레이스카야 모르코프(한국식 당근)’라고 부른다.", "xywh": "335,265,1140,1150", "subjects": ["concept:carrot-kimchi"]},
+        {"label": "흰 그릇", "text": "", "xywh": "140,120,1645,1480"}
+      ]
+    },
+    {
+      "id": "record:commons-kuksi-2019",
+      "objects": [
+        {"label": "국수 가락", "text": "가는 국수를 맑은 국물에 말았다.", "xywh": "1000,1100,480,380", "subjects": ["concept:noodle"]},
+        {"label": "달걀지단", "text": "채 썬 지단을 고명으로 얹었다.", "xywh": "440,130,950,800"},
+        {"label": "오이", "text": "얇게 썬 오이.", "xywh": "90,800,330,500"},
+        {"label": "양념한 고기", "text": "간장 양념으로 볶은 고기 고명.", "xywh": "1290,430,600,800"}
+      ]
+    },
+    {
+      "id": "record:commons-chirchik-rice-field-1937",
+      "objects": [
+        {"label": "밀짚모자를 쓴 여성(왼쪽)", "text": "", "xywh": "70,10,200,350"},
+        {"label": "수염 난 남성", "text": "", "xywh": "245,15,230,370"},
+        {"label": "밀짚모자를 쓴 여성(오른쪽)", "text": "원본 설명은 ‘억지로 웃지 못하는’ 얼굴이라고 적었다.", "xywh": "450,40,240,530"},
+        {"label": "벼", "text": "사람 허리까지 자란 벼. 원본 설명은 늪과 갈대를 보라고 적었다.", "xywh": "0,250,760,320", "subjects": ["concept:rice-farming"]}
+      ]
+    },
+    {
+      "id": "record:commons-primorye-korean-settlement-1904",
+      "objects": [
+        {"label": "초가집", "text": "볏짚으로 지붕을 인 집.", "xywh": "0,40,320,190"},
+        {"label": "초가집(오른쪽)", "text": "", "xywh": "320,110,180,110"},
+        {"label": "흰 옷을 입은 사람들", "text": "흰 바지저고리에 갓이나 모자를 쓴 사람들.", "xywh": "40,135,280,100"},
+        {"label": "마당에 앉은 사람들", "text": "", "xywh": "330,180,170,60"},
+        {"label": "볏짚 더미", "text": "", "xywh": "105,225,145,70"}
+      ]
+    },
+    {
+      "id": "record:commons-tsuruhashi-kimchi-shop-2008",
+      "objects": [
+        {"label": "「崔おばさんのキムチ」 간판", "text": "‘최 아주머니의 김치’. 성 崔 위에 한국어 읽기 チェ를 달았다.", "xywh": "520,385,490,140", "subjects": ["concept:kimchi", "label:kimuchi"]},
+        {"label": "「鶴橋商店街」 간판", "text": "쓰루하시 상점가(진흥조합).", "xywh": "110,410,240,70"},
+        {"label": "붉은 초롱", "text": "", "xywh": "515,535,50,90"},
+        {"label": "가게 매대", "text": "김치와 반찬을 늘어놓은 매대.", "xywh": "430,620,330,170"}
+      ]
+    },
+    {
+      "id": "record:commons-hanshin-education-1948",
+      "objects": [
+        {"label": "경찰", "text": "제복과 모자 차림의 경찰.", "xywh": "0,150,356,108"},
+        {"label": "모인 사람들", "text": "조선학교 폐쇄령에 맞서 모인 사람들.", "xywh": "0,30,356,140", "subjects": ["concept:ethnic-school"]}
+      ]
+    },
+    {
+      "id": "record:commons-kobe-shimbun-1948-04-27",
+      "objects": [
+        {"label": "제호 『神戸新聞』", "text": "고베신문.", "xywh": "800,5,180,215"},
+        {"label": "큰 제목: 조선인 집단 불법 행위, 명백히 점령 정책에 반한다", "text": "朝鮮人集團不法行爲 明かに占領政策に反す", "xywh": "300,40,160,560"},
+        {"label": "작은 제목: 효고현 지사의 철회는 무효", "text": "兵庫縣知事の撤回は無効. 지사가 폐쇄령을 거둔 것을 점령 당국이 무효로 했다.", "xywh": "215,220,85,420", "subjects": ["concept:ethnic-school"]},
+        {"label": "아이켈버거 제8군 사령관 고베로", "text": "アイケルバーガー第八軍司令官神戸へ", "xywh": "560,10,210,520"},
+        {"label": "제8군 사령관 성명", "text": "第八軍司令官声明", "xywh": "255,150,45,180"}
+      ]
+    },
+    {
+      "id": "record:commons-tokyo-korean-school-class-2007",
+      "objects": [
+        {"label": "칠판 판서 「고구려의 강성」", "text": "조선말로 쓴 역사 수업 판서.", "xywh": "640,190,180,70"},
+        {"label": "칠판", "text": "", "xywh": "555,170,700,255"},
+        {"label": "한반도 지도", "text": "교실 벽의 한반도 지도.", "xywh": "1305,215,140,185"},
+        {"label": "‘1반’ 표찰", "text": "학급 이름을 조선말로 적었다.", "xywh": "375,180,135,105", "subjects": ["concept:ethnic-school"]}
+      ]
+    },
+    {
+      "id": "record:commons-waialua-sugar-mill-2009",
+      "objects": [
+        {"label": "원뿔 모양 공장 건물", "text": "제당 공장의 저장 건물.", "xywh": "60,60,1340,900"},
+        {"label": "굴뚝", "text": "", "xywh": "1300,235,140,390"},
+        {"label": "「Factory Outlet Store」 간판", "text": "공장이 문을 닫은 뒤 상점으로 쓰인다.", "xywh": "30,950,215,55"}
+      ]
+    },
+    {
+      "id": "record:ia-the-friend-1914-12-p271",
+      "objects": [
+        {"label": "『The Friend』 1914년 12월호 271쪽", "text": "하와이 조합교회 월간지의 머리글.", "xywh": "88,219,2713,88"},
+        {"label": "기사 제목", "text": "Kawaiahao Seminary Celebrates Fiftieth Anniversary — 가와이아하오 여학교 50주년.", "xywh": "102,350,2669,321"},
+        {"label": "일본 학생들의 장면", "text": "Japanese.", "xywh": "117,744,715,569"},
+        {"label": "중국 학생들의 장면", "text": "Chinese.", "xywh": "861,744,1006,569"},
+        {"label": "한국 학생들의 장면", "text": "Korean. 흰 한복을 입은 한인 학생들.", "xywh": "1896,744,861,569"},
+        {"label": "태극 문양", "text": "한국 장면 위의 표지.", "xywh": "1809,773,131,131"},
+        {"label": "국화 문양", "text": "일본 장면 위의 표지.", "xywh": "788,802,131,131"},
+        {"label": "사진 설명 Pageant Scenes Representing Three National Groups", "text": "세 민족을 나타낸 야외극 장면.", "xywh": "642,1394,1634,88"},
+        {"label": "‘the Koreans’라는 대목", "text": "학교의 정신이 중국인·일본인·한국인을 학교로 불러들였다는 야외극 줄거리.", "xywh": "1911,1619,875,219"},
+        {"label": "교훈 “Not to be ministered unto but to minister”", "text": "가와이아하오 여학교의 교훈.", "xywh": "1925,2815,875,73"}
+      ]
+    }
+  ]
+}

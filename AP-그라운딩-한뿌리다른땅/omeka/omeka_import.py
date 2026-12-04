@@ -387,9 +387,16 @@ def main():
             p["dcterms:identifier"] = [{"type": "literal", "property_id": pid("dcterms:identifier"), "@value": r["id"]}]
             ids[r["id"]] = api("POST", "items", p)["o:id"]
     # 2차: 전체 값과 값 주석을 채운다(PUT 은 값 전체를 바꾼다)
+    # PUT 은 요청에 없는 미디어를 지우고 사이트·아이템 세트 배정도 비운다 → 지금 붙어 있는 것을 그대로 실어 보낸다
+    # (출처 아이템의 비공개 원문 PDF, add_media.py·add_excerpts.py 가 붙인 사진, 사이트 배정을 지키려고)
     b = Builder(data, ids, {r["id"] for r in refs})
+    site = [{"o:id": s["o:id"]} for s in api("GET", "sites") if s["o:slug"] == "hanppuri"]  # 새 아이템은 이 사이트에
     for r, kind in rows:
+        now = api("GET", f"items/{ids[r['id']]}")
         p = base(r, kind); p.update(b.item(r, kind))
+        p["o:media"] = [{"o:id": m["o:id"]} for m in now.get("o:media", [])]
+        p["o:site"] = [{"o:id": s["o:id"]} for s in now.get("o:site", [])] or site
+        p["o:item_set"] = [{"o:id": i} for i in dict.fromkeys([set_id] + [s["o:id"] for s in now.get("o:item_set", [])])]
         api("PUT", f"items/{ids[r['id']]}", p)
     print(f"완료: 아이템 {len(rows)}개, 아이템 세트 {set_id}")
 

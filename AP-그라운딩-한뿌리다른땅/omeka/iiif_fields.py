@@ -12,7 +12,7 @@
     dcterms:license, dcterms:rightsHolder  캔버스(이미지)별 권리
 - IIIF Server 설정: requiredStatement ← dcterms:rightsHolder, 캔버스 이름 ← dcterms:title(없으면 파일 이름)
 
-값: Commons 사진 2장(CC BY-SA 4.0, Naokijp), 원문 PDF 10편(In Copyright, 비공개 열람)
+값: 공개 사진(Commons·Internet Archive)은 기록마다의 이용 허락·저작자 표시, 원문 PDF·발췌 사진은 In Copyright(비공개 열람)
 사용: py iiif_fields.py <키 JSON>
 """
 import sys, json, urllib.request, urllib.parse
@@ -56,15 +56,15 @@ def field(term, label, comment, dtype, mx=None):
 
 
 ITEM_IIIF = [
-    ("dcterms:license", "IIIF 이용 허락", "매니페스트 rights. Creative Commons 또는 RightsStatements.org URI 하나를 텍스트로 "
+    ("dcterms:license", "이용 허락", "매니페스트 rights. Creative Commons 또는 RightsStatements.org URI 하나를 텍스트로 "
      "(예: https://creativecommons.org/licenses/by-sa/4.0/, http://rightsstatements.org/vocab/InC/1.0/).", "literal", 1),
-    ("dcterms:rightsHolder", "IIIF 저작자 표시", "매니페스트 requiredStatement(뷰어에 늘 보이는 표기). 예: 촬영자, CC BY-SA 4.0, 소장처.", "literal", None),
+    ("dcterms:rightsHolder", "저작자 표시", "매니페스트 requiredStatement(뷰어에 늘 보이는 표기). 예: 촬영자, CC BY-SA 4.0, 소장처.", "literal", None),
     ("dcterms:hasFormat", "외부 IIIF 매니페스트", "소장처가 IIIF 매니페스트를 주면 그 URI. 있으면 뷰어가 이 매니페스트를 연다.", "uri", None),
 ]
 MEDIA_IIIF = [
     ("dcterms:title", "캔버스 이름", "뷰어의 캔버스(쪽·이미지) 이름. 비우면 파일 이름.", "literal", 1),
-    ("dcterms:license", "IIIF 이용 허락", "이 이미지·파일의 이용 허락 URI(텍스트, 아이템과 다를 때).", "literal", 1),
-    ("dcterms:rightsHolder", "IIIF 저작자 표시", "이 이미지·파일의 저작자 표시.", "literal", None),
+    ("dcterms:license", "이용 허락", "이 이미지·파일의 이용 허락 URI(텍스트, 아이템과 다를 때).", "literal", 1),
+    ("dcterms:rightsHolder", "저작자 표시", "이 이미지·파일의 저작자 표시.", "literal", None),
 ]
 
 
@@ -120,10 +120,12 @@ def fill(media_tid):
     items = [i for i in api("GET", "items", params={"per_page": 200, "has_media": 1}) if i.get("o:media")]
     for it in items:
         ident = it["dcterms:identifier"][0]["@value"]
-        if ident.startswith("record:commons"):
-            holder = "Naokijp · CC BY-SA 4.0 · Wikimedia Commons(크기를 줄임)"
-            lic = (it.get("dcterms:license") or [{}])[0]  # 기록에서 온 이용 허락(URI 값이었을 수 있음)을 텍스트로
+        lic = (it.get("dcterms:license") or [{}])[0]  # 기록에서 온 이용 허락(URI 값이었을 수 있음)을 텍스트로
+        if ident.startswith(("record:commons", "record:ia-")) and (lic.get("@id") or lic.get("@value")):
+            # 공개 사진(Commons·Internet Archive): 기록마다의 이용 허락과 저작자 표시(add_media.py 가 dia:attribution 에서 넣음)
             media_license = lic.get("@id") or lic.get("@value")
+            holder = ((it.get("dcterms:rightsHolder") or [{}])[0].get("@value")
+                      or "Naokijp · CC BY-SA 4.0 · Wikimedia Commons(크기를 줄임)")
         else:
             holder = "저작권은 저자·발행처에 있음 — 연구·수업용 비공개 열람"
             media_license = IN_COPYRIGHT
@@ -132,7 +134,7 @@ def fill(media_tid):
         set_values("items", it["o:id"], item_vals)
         for m in it["o:media"]:
             media = api("GET", f"media/{m['o:id']}")
-            label = it["o:title"] if not media.get("o:media_type", "").endswith("pdf") else "원문 PDF"
+            label = it["o:title"] if not (media.get("o:media_type") or "").endswith("pdf") else "원문 PDF"  # IIIF 이미지 미디어는 유형이 비어 있다
             vals = {"dcterms:title": [lit("dcterms:title", label)],
                     "dcterms:rightsHolder": [lit("dcterms:rightsHolder", holder)]}
             if media_license:

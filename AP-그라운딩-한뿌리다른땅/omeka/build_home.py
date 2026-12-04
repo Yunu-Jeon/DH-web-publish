@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Omeka 사이트 「한 뿌리, 다른 땅」의 홈 페이지를 만든다(있으면 고친다).
 정적 사이트 홈처럼: 소개 → 한 뿌리, 다른 이름(김치) → 세 문화권 → 생활문화의 네 측면 → 사진 → 더 깊이 보기.
-숫자는 실행할 때 Omeka API 에서 센다. 홈으로 지정하고, 메뉴는 자료 둘러보기 · 자료에게 묻기 · Mirador 실습 · SPARQL 질의 순서.
+숫자는 실행할 때 Omeka API 에서 센다. 홈으로 지정하고, 메뉴는 자료 둘러보기 · 자료에게 묻기 · 제보하기 · SPARQL 질의 순서.
 사용: py build_home.py <키 JSON>
 """
 import sys, json, html, urllib.request, urllib.parse
@@ -52,7 +52,10 @@ GROUPS = [("group:koryo", "group-koryo"), ("group:zainichi", "group-zainichi"), 
 ASPECTS = [("먹는 것", "食", "eat"), ("부르는 것", "呼", "call"), ("일하는 것", "事", "work"), ("배우는 것", "學", "learn")]
 WORDS = [("label:jimchi", "group-koryo"), ("label:kimuchi", "group-zainichi"), ("label:chosenzuke", "group-zainichi"),
          ("label:kim-chee", "group-hawaii")]
-PHOTOS = ["record:commons-osaka-koreatown-street-2022", "record:commons-osaka-koreatown-kimchi-shop-2022"]
+# 홈에 보일 사진(문화권·시대를 고루): 고려인 2 · 재일 2 · 하와이 2
+PHOTOS = ["record:commons-tashkent-korean-food-market-2009", "record:commons-chirchik-rice-field-1937",
+          "record:commons-osaka-koreatown-kimchi-shop-2022", "record:commons-hanshin-education-1948",
+          "record:ia-the-friend-1914-12-p271", "record:commons-waialua-sugar-mill-2009"]
 
 
 def templates():
@@ -115,19 +118,26 @@ def home_html():
 
     # 사진(IIIF)
     out.append('<div class="home-section"><div class="section-title"><h2>사진으로 보기</h2>'
-               f'<p>IIIF 뷰어 Mirador · <a href="{S}/page/mirador">두 장 나란히 비교하기 →</a></p></div><ul class="photo-grid">')
+               f'<p>누르면 Mirador 로 크게 보고 사진 속 개체 설명을 볼 수 있습니다 · <a href="{S}/item?has_media=1">사진 모두 보기 →</a></p></div><ul class="photo-grid">')
     for ident in PHOTOS:
         it = item_by_ident(ident)
-        media_id = it["o:media"][0]["o:id"]
+        media = api("GET", f"media/{it['o:media'][0]['o:id']}")
+        # 올린 사진은 Omeka 의 large 썸네일(최대 800px, 작은 원본을 키우지 않음), 소장처 IIIF 이미지(파일 없이 연결)는 그쪽 이미지 서비스
+        large = (media.get("o:thumbnail_urls") or {}).get("large")
+        src = (large.replace("http://localhost:8000", "") if large
+               else media["o:source"].removesuffix("/info.json") + "/full/!800,800/0/default.jpg")
+        credit = (it.get("dcterms:rightsHolder") or [{}])[0].get("@value", "")
         out.append(f'<li><a class="photo-card" href="{S}/item/{it["o:id"]}">'
-                   f'<img src="/iiif/3/{media_id}/full/800,/0/default.jpg" alt="{esc(it["o:title"])}" loading="lazy">'
+                   f'<img src="{esc(src)}" alt="{esc(it["o:title"])}" loading="lazy">'
                    f'<span class="photo-title">{esc(it["o:title"])}</span>'
-                   '<span class="photo-credit">Naokijp · CC BY-SA 4.0 · Wikimedia Commons</span></a></li>')
+                   f'<span class="photo-credit">{esc(credit)}</span></a></li>')
     out.append("</ul></div>")
 
     # 더 깊이 보기
     out.append('<div class="home-section"><div class="section-title"><h2>더 깊이 보기</h2><p>데이터를 직접 다뤄 보기</p></div>'
                '<ul class="path-grid">'
+               f'<li><a class="path-card" href="{S}/page/contribute"><strong>제보하기</strong>'
+               '<span>우리 집에서 쓰던 말·호칭을 알려 주세요. 검수를 거쳐 ‘이용자 제보’로 공개합니다.</span></a></li>'
                f'<li><a class="path-card" href="{S}/page/ask"><strong>자료에게 묻기</strong>'
                '<span>우리말로 물으면 지식그래프에서 찾아 답합니다.</span></a></li>'
                f'<li><a class="path-card" href="{S}/page/sparql"><strong>SPARQL 질의</strong>'
@@ -147,11 +157,11 @@ def main():
     pages = {p["o:slug"]: p for p in api("GET", "site_pages", params={"site_id": site["o:id"]})}
     home = api("PUT", f"site_pages/{pages['home']['o:id']}", data) if "home" in pages else api("POST", "site_pages", data)
 
-    # 메뉴: 자료 둘러보기 · 자료에게 묻기 · Mirador 실습 · SPARQL 질의 (홈은 로고로 간다)
+    # 메뉴: 자료 둘러보기 · 자료에게 묻기 · 제보하기 · SPARQL 질의 (홈은 로고로 간다)
     def page_nav(slug, label):
         return {"type": "page", "data": {"label": label, "id": pages[slug]["o:id"]}, "links": []} if slug in pages else None
     nav = [{"type": "browse", "data": {"label": "자료 둘러보기", "query": ""}, "links": []},
-           page_nav("ask", ""), page_nav("mirador", "Mirador 실습"), page_nav("sparql", "SPARQL 질의")]
+           page_nav("ask", ""), page_nav("contribute", "제보하기"), page_nav("sparql", "SPARQL 질의")]
     api("PATCH", f"sites/{site['o:id']}", {"o:navigation": [n for n in nav if n], "o:homepage": {"o:id": home["o:id"]}})
     print(f"home page {home['o:id']} → {S}")
 
