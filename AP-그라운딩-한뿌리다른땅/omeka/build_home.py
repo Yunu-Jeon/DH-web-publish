@@ -115,10 +115,14 @@ def home_html():
 
     # ⓪ 첫 화면: 어두운 전시실. 가운데 큰 제목과 한 줄 소개, 그 아래 휘어진 벽에 건 사진들.
     #    사진 순서는 테마의 home.js 가 불러올 때마다 섞어서, 가운데(대표) 사진이 새로 고칠 때마다 바뀐다.
+    #    검색창은 테마(layout.phtml·home.js)가 소개 문장 바로 아래에 넣는다. 그 아래 바로가기 줄.
     out = ['<div class="exhibit">',
+           '<p class="exhibit-site notranslate">한 뿌리, 다른 땅</p>',
            '<h2 class="exhibit-title">같기도 하고,<br>아니 같기도 하고</h2>',
            '<p class="exhibit-lead">고려인·재일조선인·하와이 한인. 한 뿌리에서 흩어져 다른 땅에 자리 잡은 사람들이 '
            '무엇을 먹고, 어떻게 부르고, 일하고, 배웠는지를 문헌 근거와 함께 모았습니다.</p>',
+           f'<p class="exhibit-links"><a href="{S}/item">모든 자료</a><a href="{S}/page/aspect-eat">네 측면</a>'
+           f'<a href="{S}/item?has_media=1">사진</a><a href="{S}/page/contribute">제보하기</a></p>',
            '<ul class="exhibit-gallery">']
     for p in photos:
         meta = " · ".join(x for x in (group_name(p), val(p, "dcterms:date")[:4]) if x)

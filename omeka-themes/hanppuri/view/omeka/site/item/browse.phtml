@@ -80,6 +80,13 @@ $r = 70; $circ = 2 * M_PI * $r; $offset = 0;
 <header class="browse-head">
     <h1><?php echo $escape($heading); ?></h1>
     <p class="browse-count"><?php echo sprintf('%d건', $total); ?></p>
+    <!-- 키워드 검색(이표기 포함). 지금 걸린 사진·종류 조건은 새 검색에 싣지 않는다 -->
+    <form class="search-form browse-search" role="search" action="<?php echo $escape($browseUrl([])); ?>" method="get">
+        <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></g></svg>
+        <label class="sr-only" for="browse-q">아카이브 검색(어휘·음식·장면, 이표기 포함)</label>
+        <input id="browse-q" name="fulltext_search" type="search" placeholder="말·음식·장면 검색 (예: Kim Chee, 김치)" autocomplete="off" value="<?php echo $escape($fulltext); ?>">
+        <button type="submit">검색</button>
+    </form>
 </header>
 
 <?php if ($slices): ?>

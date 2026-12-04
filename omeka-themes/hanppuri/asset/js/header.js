@@ -1,37 +1,9 @@
-// 헤더 도구: 메뉴·검색 펼치기, 다크 모드 단추, 언어 선택.
-// - 메뉴(좁은 화면)·검색: 단추를 누르면 알약 메뉴 아래로 펼친다. Esc 나 바깥을 누르면 닫힌다.
+// 오른쪽 위 도구: 다크 모드 단추, 언어 선택.
 // - 다크 모드: <html data-theme="dark|light"> 를 바꾸고 기억한다(처음에는 시스템 설정을 따름).
 // - 언어: Google 번역 위젯으로 페이지 전체를 기계 번역한다. 한국어가 아닌 언어를 고를 때만 Google 스크립트를 불러온다.
 (function () {
   'use strict';
   const root = document.documentElement;
-
-  // ===== 메뉴·검색 펼치기 =====
-  const header = document.querySelector('.site-header');
-  const panels = [['.menu-toggle', 'is-menu', '메뉴'], ['.search-toggle', 'is-search', '검색']];
-  const shut = () => panels.forEach(([sel, cls, label]) => {
-    const b = header && header.querySelector(sel);
-    header.classList.remove(cls);
-    if (b) { b.setAttribute('aria-expanded', 'false'); if (sel === '.menu-toggle') b.setAttribute('aria-label', label + ' 열기'); }
-  });
-  if (header) {
-    panels.forEach(([sel, cls, label]) => {
-      const b = header.querySelector(sel);
-      if (!b) return;
-      b.addEventListener('click', () => {
-        const opening = !header.classList.contains(cls);
-        shut();
-        if (!opening) return;
-        header.classList.add(cls);
-        b.setAttribute('aria-expanded', 'true');
-        if (sel === '.menu-toggle') b.setAttribute('aria-label', label + ' 닫기');
-        if (cls === 'is-search') document.getElementById('site-q').focus();
-      });
-    });
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') shut(); });
-    document.addEventListener('click', (e) => { if (!header.contains(e.target)) shut(); });
-    if (new URLSearchParams(location.search).get('fulltext_search')) header.classList.add('is-search');  // 검색 결과 화면에서는 검색창을 펼쳐 둔다
-  }
 
   // ===== 다크 모드 =====
   const toggle = document.querySelector('.theme-toggle');

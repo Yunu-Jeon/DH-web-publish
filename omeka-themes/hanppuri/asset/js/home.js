@@ -2,10 +2,16 @@
 // - 불러올 때마다 순서를 섞어, 가운데(대표) 사진이 새로 고칠 때마다 바뀐다.
 // - 가운데 사진의 제목·문화권·연도·출처를 아래에 적고, 6초마다 한 장씩 넘긴다.
 //   옆 사진을 누르면 그 사진이 가운데로 오고, 가운데 사진을 누르면 자료 화면으로 간다.
+// - 첫 화면 검색창을 소개 문장 아래에 둔다.
 // - 마우스를 올리거나 키보드로 만지는 동안, 화면 밖이거나 탭이 가려졌을 때, '동작 줄이기' 설정이면 저절로 넘기지 않는다.
 // 사진 목록은 페이지 HTML 블록에 있고(스크립트를 넣을 수 없음), 스크립트가 없으면 가로로 넘기는 줄로 보인다.
 (function () {
   'use strict';
+  // 검색창: 레이아웃이 그린 것을 첫 화면 소개 문장 아래로 옮긴다
+  const search = document.querySelector('.hero-search');
+  const lead = document.querySelector('.exhibit-lead');
+  if (search && lead) lead.after(search);
+
   const gallery = document.querySelector('.exhibit-gallery');
   if (!gallery) return;
   const cards = [...gallery.children];
