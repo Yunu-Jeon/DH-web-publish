@@ -1,6 +1,8 @@
 // 자료에게 묻기 — 자연어 질문 → SPARQL → 지식그래프 검색 → 자연어 답
 // 페이지에 <div id="ask-app"></div> 가 있을 때만 동작한다(테마 레이아웃이 모든 페이지에 이 파일을 싣는다).
-// 기본 변환기는 '규칙'(질문 유형 + 그래프에서 읽은 개체 이름 사전). 이용자가 원하면 LLM(Anthropic 또는 로컬 Ollama)으로 바꿀 수 있다.
+// 변환기: 이 컴퓨터에서 Claude 다리 서버(sparql/claude_bridge.py → Claude Code CLI, 내 Claude 구독)가 켜져 있으면 Claude,
+// 꺼져 있으면 '규칙'(질문 유형 + 그래프에서 읽은 개체 이름 사전). Anthropic API 키는 쓰지 않는다. 로컬 Ollama 도 고를 수 있다.
+// 사진: 사진 그래프(…/graph/photos, sparql/export_photos.py)의 사진 속 개체 주석(oa:Annotation)을 트리플로 검색한다.
 (function () {
   'use strict';                                                               // 엄격 모드: 실수로 만든 전역 변수를 막는다
   const root = document.querySelector('#ask-app, .ask-app');                  // 화면을 그릴 자리(HTML 블록이 id 를 지울 수 있어 class 도 본다)
@@ -18,8 +20,22 @@
     'PREFIX skos: <http://www.w3.org/2004/02/skos/core#>',
     'PREFIX skosxl: <http://www.w3.org/2008/05/skos-xl#>',
     'PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>',
+    'PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>',
+    'PREFIX oa: <http://www.w3.org/ns/oa#>',
   ].join('\n') + '\n';
   const FROM = 'FROM <' + GRAPH + '>';                                        // 그라운딩 그래프만 검색한다
+  const PHOTO_GRAPH = root.dataset.photoGraph || 'https://yunu-jeon.github.io/DH-Korean-Diaspora/graph/photos';  // 사진·사진 속 개체 주석 그래프
+  const FROM_PHOTOS = FROM + ' FROM <' + PHOTO_GRAPH + '>';                  // 사진 질문: 두 그래프를 함께(문화권 이름은 그라운딩 쪽에 있다)
+  const BRIDGE = 'http://127.0.0.1:8787';                                     // Claude 다리 서버 기본 주소(LLM 설정에서 바꿀 수 있음)
+  const PHOTO_WORDS = ['사진', '이미지', '찍은', '찍힌', '광고', '순서지', '간판', '이름표', '현수막', '문양', '로고', '상표', '원문', '발췌', '사진 속'];  // 사진을 묻는 말
+  const PHOTO_EXAMPLES = [                                                    // 사진 예시 질문(칩 카드: 사진 썸네일 + 질문). photo = 사진 아이템의 식별자
+    { q: '김치 가게 사진에서 가타카나로 적은 이름표는?', photo: 'record:commons-osaka-koreatown-kimchi-shop-2022' },
+    { q: '태극 문양이 보이는 사진은?', photo: 'record:commons-osaka-koreatown-street-2022' },
+    { q: 'KIM CHEE 광고는 어느 원문에서 발췌했어?', photo: 'material:diamond-k-kimchi-ad' },
+    { q: '하와이 한인 사진에서 한복 입은 학생은?', photo: 'record:lee2014-photo3-korean-girls-seminary-1917' },
+    { q: '『The Friend』 사진 속 세 민족 장면은?', photo: 'record:lee2014-photo2-the-friend-1914' },
+    { q: '형제클럽 공연 순서지에는 어떤 순서가 있어?', photo: 'record:lee2014-photo4-hyung-jay-club-1934' },
+  ];
   const ASPECTS = [                                                           // 측면 값(AP의 dia:aspect)과 질문에 나올 만한 말
     { value: '먹는 것', label: '식(食)', words: ['먹는 것', '먹는', '먹었', '먹던', '음식', '식생활', '밥상', '요리', '식(食)'] },
     { value: '부르는 것', label: '호(呼)', words: ['부르는 것', '호칭', '언어', '이름', '말이 섞', '호(呼)'] },
@@ -105,7 +121,7 @@
   }
 
   // ===== 개체 이름 사전(그래프에서 읽는다 — 데이터가 늘면 저절로 늘어난다) =====
-  const LEX = { groups: [], concepts: [], labels: [], places: [], refs: [] };  // 종류별 목록
+  const LEX = { groups: [], concepts: [], labels: [], places: [], refs: [], photos: [] };  // 종류별 목록
   const PLACE_STOP = /^(하와이|섬|오아후|지역|남쪽|농장|인근|캠프|한인|패전|직후|조선인|암시장|러시아|원동|콜호즈|등|포시에트)$/;  // 지명 낱말로 쓰지 않을 말
   function aliases(name, words) {                                             // 이름 하나에서 질문에 나올 만한 표기들을 만든다
     const base = String(name).trim();                                         // 원래 이름
@@ -132,6 +148,11 @@
       return { iri: x.x[0], id: x.id[0], name: x.t[0], author, year: (x.d || [''])[0].slice(0, 4),
                alias: uniq([x.id[0], author.length >= 2 ? author : null]) };
     });
+    try {                                                                     // 사진(예시 칩 카드의 썸네일). 사진 그래프가 없어도 나머지는 동작
+      const ph = await sparql(PREFIXES + `SELECT ?ph ?id ?t ?thumb ?page ?access FROM <${PHOTO_GRAPH}> WHERE { ?ph a foaf:Image ; rico:identifier ?id ; dcterms:title ?t ; foaf:page ?page . OPTIONAL { ?ph foaf:thumbnail ?thumb } OPTIONAL { ?ph dcterms:accessRights ?access } }`);
+      LEX.photos = ph.rows.map((x) => ({ iri: x.ph, id: x.id, name: x.t, thumb: x.thumb, page: x.page, access: x.access }));
+    } catch (e) { LEX.photos = []; }
+    showPhotoExamples();                                                      // 썸네일이 생겼으니 사진 예시를 다시 그린다
   }
   function cite(c) {                                                          // "kwon2020:108" → "권기배(2020) 108쪽"
     const [id, page] = String(c).split(/:(.+)/);                              // 출처 ID 와 쪽
@@ -176,8 +197,10 @@
       words: has(qs, ['말', '어휘', '단어', '낱말']),
       scenes: has(qs, ['장면', '이야기', '생활', '보여', '무슨 일', '있었', '어떤 일', '어떻게 살']),
     };
+    ask.photo = has(qs, PHOTO_WORDS);                                         // 사진(사진 속 개체·원문 발췌)을 묻나
     let intent;                                                               // 질문 유형(위에서부터 먼저 맞는 것)
-    if (ask.count) intent = ask.words && !ask.scenes ? 'countWords' : 'countScenes';
+    if (ask.photo && !ask.count) intent = 'photos';
+    else if (ask.count) intent = ask.words && !ask.scenes ? 'countWords' : 'countScenes';
     else if (ask.cross) intent = 'oneRoot';
     else if (ent.ref) intent = 'source';
     else if (ent.lang) intent = 'origin';
@@ -189,7 +212,18 @@
     else if (ent.group || ent.aspect || ask.scenes) intent = 'scenes';
     else intent = 'keyword';
     if (intent === 'meaning' && ask.naming && ent.concepts.length && !ent.labels.length) intent = 'naming';
-    return { text, intent, ent, keyword: intent === 'keyword' ? keywordOf(text) : null };
+    return { text, intent, ent, keyword: intent === 'keyword' ? keywordOf(text) : null,
+             terms: intent === 'photos' ? photoTerms(text, ent) : null,         // 사진 검색어(여러 개)
+             sourceAsked: has(qs, ['원문', '발췌', '어디에 실', '어느 문헌', '어느 책', '출처']) };
+  }
+  function photoTerms(text, ent) {                                            // 사진 질문 → 주석·제목에서 찾을 낱말들
+    const stop = /^(사진|이미지|장면|모습|무엇|뭐|무슨|어떤|어떻게|어느|누가|언제|어디|왜|보여|보이|보이는|있는|있어|있나|알려|찾아|속|안|주세요|줘|에는|이야|나와|나온|나오는|찍은|찍힌|들어|대한|the|The|THE|of|and)$/;  // 질문 말
+    const covered = [ent.group, ent.place].filter(Boolean).map((e) => squash(e.matched));  // 문화권·장소는 조건으로 따로 건다
+    const toks = text.split(/[\s?!.,「」『』‘’“”"'()（）]+/)
+      .map((t) => t.replace(/(이란|란|이야|야|은|는|이|가|을|를|의|에서|에게|에는|에|으로|로|와|과|도|만|까지|부터|처럼|한테|이랑|랑)$/, ''))  // 조사 떼기
+      .map((t) => t.replace(/(했어|했나|했지|했니|해줘|해 줘|줘|요|어요|나요)$/, ''))  // 말끝 떼기
+      .filter((t) => t.length >= 2 && !stop.test(t) && !covered.some((c) => c.includes(squash(t))));
+    return uniq([...toks, ...ent.concepts.map((c) => c.name)]);              // 질문에 나온 생활 대상 이름도 낱말로
   }
   function keywordOf(text) {                                                  // 아무 개체도 못 찾았을 때 검색어 하나 뽑기
     const stop = /^(무엇|뭐|어떤|어떻게|누가|언제|어디|왜|보여|알려|찾아|있어|있나|있었|관련|대해|대한|자료|정보|주세요|줘)/;  // 질문 말
@@ -426,7 +460,69 @@
         },
       };
     },
+    photos({ ent, terms, sourceAsked }) {                                     // 사진·사진 속 개체 주석 검색(사진 그래프)
+      const re = terms.length ? terms.map(reEsc).join('|') : null;            // 낱말 중 하나라도
+      const textHit = re ? ['label', 'body', 'title', 'desc'].map((v) => `REGEX(?${v}, "${re}", "i")`) : [];  // 생활 대상 이름도 terms 에 들어 있다
+      const filters = textHit.length ? [`(${textHit.join(' || ')})`] : [];
+      const g = ent.group && `<${ent.group.iri}>`;                            // 문화권은 필수 패턴으로(OPTIONAL 값에 FILTER 를 걸면 ARC2 가 십몇 초 걸린다)
+      const what = [ent.group && ent.group.name, terms.length && terms.map((t) => `‘${t}’`).join('·')].filter(Boolean).join(' · ');
+      return {
+        title: '사진·사진 속 개체',
+        // ARC2: OPTIONAL 에 dcterms:subject 를 넣으면 ?ph 열이 결과에서 빠지므로(이 저장소의 버그) 주제 연결은 쓰지 않는다
+        query: `SELECT ?ph ?title ?page ?thumb ?access ?group ?a ?label ?body ?kind ?apage ${FROM_PHOTOS} WHERE {
+  ?a dcterms:isPartOf ?ph ; rdfs:label ?label .
+  ?ph dcterms:title ?title ; ${g ? `dcterms:spatial ${g}` : 'foaf:page ?page'} .${g ? '\n  OPTIONAL { ?ph foaf:page ?page }' : ''}
+  OPTIONAL { ?a oa:bodyValue ?body }
+  OPTIONAL { ?a dcterms:type ?kind }
+  OPTIONAL { ?a foaf:page ?apage }
+  OPTIONAL { ?ph dcterms:description ?desc }
+  OPTIONAL { ?ph foaf:thumbnail ?thumb }
+  OPTIONAL { ?ph dcterms:accessRights ?access }
+  ${g ? `OPTIONAL { ${g} dcterms:title ?group }` : 'OPTIONAL { ?ph dcterms:spatial ?g . ?g a foaf:Group ; dcterms:title ?group }'}${filters.length ? '\n  FILTER(' + filters.join(' && ') + ')' : ''}
+} ORDER BY ?title ?a`,
+        answer(rows) {
+          const P = photoCards(rows, terms, sourceAsked);
+          if (!P.length) return { text: `${what || '조건'}에 맞는 사진이나 사진 속 개체는 그래프에 없습니다. 다른 낱말로 물어 보세요.`, items: [] };
+          const top = P[0];
+          const names = (xs) => xs.slice(0, 3).map((n) => n.label).join(', ');
+          let text = P.length === 1 ? `「${top.head}」에서 ` : `${what ? what + '에 맞는 ' : ''}사진은 ${P.length}장입니다. 가장 많이 맞는 것은 ${josa(`「${top.head}」`, '으로로')}, `;
+          text += top.hits.length ? `${josa(names(top.hits) + (top.hits.length > 3 ? ' 등' : ''), '이가')} 보입니다.` : '사진 속 개체 주석은 맞는 것이 없습니다.';
+          if (sourceAsked && top.source) text += ` 이 사진은 ${top.source}에서 발췌했고, 카드의 ‘원문에서 보기’로 원문 쪽 위의 발췌 부분을 볼 수 있습니다.`;
+          if (P.some((p) => p.locked)) text += ' 원문에서 발췌한 사진은 저작권 때문에 로그인한 사람에게만 보입니다.';
+          return { text, items: P };
+        },
+      };
+    },
   };
+  function photoCards(rows, terms, sourceAsked) {                             // 결과 행 → 사진 카드(맞은 낱말이 많은 사진부터)
+    const hit = (s) => (s && terms.length ? terms.filter((t) => s.toLowerCase().includes(t.toLowerCase())).length : 0);
+    const P = merge(rows, 'page').map((p) => {                               // 사진 화면 주소로 묶는다(늘 있는 열)
+      const notes = [];                                                       // 이 사진의 주석(같은 주석이 OPTIONAL 때문에 여러 줄일 수 있음)
+      rows.filter((r) => r.page === p.page[0]).forEach((r) => {
+        if (!notes.some((n) => n.label === r.label && n.body === (r.body || ''))) notes.push({ a: r.a, label: r.label, body: r.body || '', kind: r.kind || '', page: r.apage || p.page[0] });
+      });
+      const objects = notes.filter((n) => n.kind !== '원문 위 발췌 부분');
+      const hotspot = notes.find((n) => n.kind === '원문 위 발췌 부분');
+      const title = p.title[0].toLowerCase();
+      const left = terms.filter((t) => !title.includes(t.toLowerCase()));    // 사진 제목에 이미 든 낱말은 사진을 고르는 데 썼으니 빼고
+      const hitL = (s) => (s ? left.filter((t) => s.toLowerCase().includes(t.toLowerCase())).length : 0);
+      const scored = objects.map((n) => ({ ...n, score: hitL(n.label) * 2 + hitL(n.body) })).filter((n) => n.score > 0).sort((x, y) => y.score - x.score);
+      const hits = left.length ? scored : objects;                           // 남은 낱말에 맞은 주석. 남은 낱말이 없으면(제목·문화권으로 고른 사진) 전부
+      const show = hits.length ? hits : objects;                             // 맞은 주석이 없으면 주석을 모두 보인다
+      const score = scored.reduce((a, n) => a + n.score, 0) + hit(p.title[0]) * 2 + (sourceAsked && hotspot ? 3 : 0);
+      return {
+        head: p.title[0], score, hits, locked: /비공개/.test((p.access || [''])[0]),
+        sub: [(p.group || []).join(', '), (p.access || [])[0]].filter(Boolean).join(' · '),
+        img: p.thumb && p.thumb[0], link: p.page[0], linkText: 'Mirador 로 보기',
+        notes: show.slice(0, 6).map((n) => ({ text: n.label + (n.body ? ' — ' + n.body : ''), mark: left.length > 0 && scored.includes(n) })),
+        more: show.length > 6 ? `주석 ${show.length - 6}개 더` : '',
+        source: hotspot ? hotspot.body.replace(/^.*—\s*/, '').replace(/[.。]\s*$/, '') : '',
+        sourceLink: hotspot ? hotspot.page : null,
+        cites: [],
+      };
+    });
+    return P.sort((x, y) => y.score - x.score);
+  }
   function firstSentences(s, n) {                                             // 설명에서 앞의 몇 문장만
     if (!s) return '';
     const parts = s.match(/[^.!?。]+[.!?。]?/g) || [s];
@@ -450,11 +546,40 @@
 - 장소 dcterms:Location: dcterms:title, dcterms:isPartOf → 장소
 - 문화권 foaf:Group: dcterms:title("고려인" "재일조선인" "하와이 한인"), dcterms:description, dcterms:spatial → 장소
 - 출처 rico:Record: dcterms:title, dcterms:creator, dcterms:date, rico:identifier(예: kwon2020)
-규칙: SELECT 만. 반드시 "${FROM}" 을 WHERE 앞에 쓴다. 이 저장소(ARC2)는 필수 트리플 패턴이 5개 이상이면 실패하므로 4개까지만 쓰고 나머지는 OPTIONAL 로 감싼다. REGEX 에는 늘 "i" 옵션. 접두어 선언은 쓰지 않는다(자동으로 붙음): dcterms dia foaf rico skos skosxl rdf. 결과에 rico:identifier 를 ?id 로, 근거가 있으면 dia:citation 을 ?cite 로 넣는다.`;
+사진 그래프 ${PHOTO_GRAPH} (사진과 사진 속 개체 주석, W3C Web Annotation):
+- 사진 foaf:Image: dcterms:title, dcterms:description, dcterms:type, dcterms:date, rico:identifier, dcterms:spatial → 문화권(위 그래프의 IRI), dcterms:subject → 생활 대상, dcterms:source → 출처, dia:citation(원문 쪽), foaf:page(Omeka 아이템 화면), foaf:thumbnail(썸네일), dcterms:accessRights("공개" 또는 "비공개(로그인한 사람만)")
+- 주석 oa:Annotation: dcterms:isPartOf → 사진, rdfs:label(개체 이름), oa:bodyValue(설명), dcterms:type("사진 속 개체" 또는 "원문 위 발췌 부분"), oa:motivatedBy(oa:commenting 또는 oa:highlighting), oa:hasTarget(캔버스#xywh=…), dcterms:subject → 생활 대상·어휘·장면, foaf:page(그 주석을 보는 화면. 원문 위 발췌 부분은 …?view=source)
+- 사진을 물으면 "${FROM_PHOTOS}" 로 두 그래프를 함께 쓰고, 결과에 ?ph ?title ?page ?thumb ?a ?label ?body ?kind ?apage 를 넣는다(화면이 사진 카드를 그린다). 낱말 검색은 rdfs:label·oa:bodyValue·dcterms:title 에 REGEX. 이 저장소에서는 OPTIONAL 안에 dcterms:subject 를 쓰면 ?ph 열이 사라지므로 쓰지 않는다. 특정 사진(제목으로 가리킨 사진) 안에 무엇이 있는지 물으면 REGEX 는 ?title 에만 걸고 그 사진의 주석을 모두 가져온다. 문화권 조건은 OPTIONAL 값에 FILTER 를 걸지 말고 필수 패턴(?ph dcterms:spatial <문화권 IRI>)으로 쓴다(FILTER 로 걸면 매우 느림).
+규칙: SELECT 만. 사진이 아니면 "${FROM}" 을 WHERE 앞에 쓴다. 이 저장소(ARC2)는 필수 트리플 패턴이 5개 이상이면 실패하므로 4개까지만 쓰고 나머지는 OPTIONAL 로 감싼다. REGEX 에는 늘 "i" 옵션. 접두어 선언은 쓰지 않는다(자동으로 붙음): dcterms dia foaf rico skos skosxl rdf rdfs oa. 결과에 rico:identifier 를 ?id 로, 근거가 있으면 dia:citation 을 ?cite 로 넣는다.`;
+
+  const bridgeUrl = () => store.get('bridgeUrl', BRIDGE).replace(/\/+$/, '');  // Claude 다리 서버 주소
+  let bridgeOk = null;                                                        // 다리 서버가 켜져 있나(null = 아직 모름)
+  async function checkBridge() {                                              // /health 로 확인(1.5초 안에 답이 없으면 꺼진 것으로)
+    try {
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), 1500);
+      const res = await fetch(bridgeUrl() + '/health', { signal: ctl.signal });
+      clearTimeout(timer);
+      const j = await res.json();
+      bridgeOk = res.ok && j.ok ? j : false;
+    } catch (e) { bridgeOk = false; }
+    updateEngine();
+    return bridgeOk;
+  }
+  const provider = () => { const p = store.get('provider', 'claude'); return p === 'ollama' ? 'ollama' : 'claude'; };  // 예전 설정('anthropic')은 Claude 로
+  const llmOn = () => store.get('useLlm', '1') === '1' && (provider() === 'ollama' || !!bridgeOk);  // Claude 는 다리 서버가 켜져 있을 때만
 
   async function llm(system, user, wantJson) {                                // 선택한 LLM 에 한 번 묻는다
-    const provider = store.get('provider', 'anthropic');
-    if (provider === 'ollama') {                                              // 로컬 Ollama(키 필요 없음)
+    if (provider() === 'claude') {                                            // Claude Code CLI(내 구독) — 이 컴퓨터의 다리 서버를 거친다
+      const res = await fetch(bridgeUrl() + '/ask', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ system: system + (wantJson ? '\n다른 말 없이 JSON 하나만 출력한다.' : ''), prompt: user }),
+      });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error('Claude 다리 서버 오류 ' + res.status + ': ' + (j.error || ''));
+      return j.text || '';
+    }
+    {                                                                         // 로컬 Ollama(키 필요 없음)
       const res = await fetch(store.get('ollamaUrl', 'http://localhost:11434') + '/api/chat', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ model: store.get('ollamaModel', 'qwen2.5:7b'), stream: false, format: wantJson ? 'json' : undefined,
@@ -463,18 +588,6 @@
       if (!res.ok) throw new Error('Ollama 오류 ' + res.status);
       return (await res.json()).message.content;
     }
-    const key = store.get('anthropicKey', '');                                // Anthropic: 이용자가 넣은 키
-    if (!key) throw new Error('LLM 설정에서 Anthropic API 키를 넣어 주세요.');
-    const res = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01',
-                 'anthropic-dangerous-direct-browser-access': 'true' },      // 브라우저에서 직접 부를 때 필요한 머리말
-      body: JSON.stringify({ model: store.get('anthropicModel', 'claude-haiku-5-5'), max_tokens: 1200, system,
-                             messages: [{ role: 'user', content: user }] }),
-    });
-    const j = await res.json();
-    if (!res.ok) throw new Error('Anthropic 오류 ' + res.status + ': ' + ((j.error && j.error.message) || ''));
-    return j.content.map((c) => c.text || '').join('');
   }
   function safeSelect(q) {                                                    // LLM 이 쓴 질의를 실행 전에 검사
     const body = q.replace(/^\s*PREFIX[^\n]*\n/gim, '').trim();               // 접두어 선언 제거(우리가 붙인다)
@@ -484,6 +597,7 @@
   }
   async function llmPlan(u) {                                                 // LLM 이 SPARQL 을 쓴다(규칙이 찾은 개체를 힌트로 준다)
     const hints = [u.ent.group, u.ent.place, u.ent.ref, ...u.ent.concepts, ...u.ent.labels].filter(Boolean).map((e) => `${e.name} = <${e.iri}>`);
+    if (u.intent === 'photos') hints.push('사진을 묻는 질문(사진 그래프를 함께 쓸 것)');
     const sys = SCHEMA + '\n질문을 이 그래프의 SPARQL 로 바꾼다. 답은 JSON 하나: {"sparql": "...", "explain": "한 문장 한국어 설명"}';
     const raw = await llm(sys, `질문: ${u.text}\n질문에서 찾은 개체(IRI): ${hints.join('; ') || '없음'}`, true);
     const j = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1));
@@ -491,7 +605,8 @@
   }
   async function llmAnswer(question, rows) {                                  // LLM 이 결과 표만 보고 답을 쓴다
     const sys = '너는 아카이브 검색 결과를 설명하는 안내자다. 아래 결과 표에 있는 내용만 써라. 표에 없는 사실, 숫자, 해석을 더하지 마라. 결과가 비어 있으면 찾지 못했다고만 말하라. 차분한 -습니다체 한국어 3문장 이내. cite 열의 값은 문장 끝 괄호에 그대로 적는다.';
-    return llm(sys, `질문: ${question}\n결과 표(JSON, 최대 40행): ${JSON.stringify(rows.slice(0, 40))}`, false);
+    const slim = rows.slice(0, 40).map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => !['thumb', 'page', 'apage', 'ph', 'a'].includes(k))));  // 주소 열은 빼고(답에 필요 없음)
+    return llm(sys, `질문: ${question}\n결과 표(JSON, 최대 40행): ${JSON.stringify(slim)}`, false);
   }
 
   // ===== 화면 =====
@@ -505,37 +620,55 @@
     ]);
     ui.examples = $('div', { class: 'ask-examples', 'aria-label': '예시 질문' },
       EXAMPLES.map((q) => $('button', { type: 'button', class: 'chip', text: q, onclick: () => { ui.input.value = q; run(q); } })));
+    ui.photoExamples = $('div', { class: 'ask-photo-examples' });            // 사진 예시(칩 카드). 썸네일은 사전을 읽은 뒤 채운다
     ui.engine = $('p', { class: 'hint ask-engine' });
     ui.out = $('div', { class: 'ask-out', 'aria-live': 'polite' });            // 결과(화면 낭독기가 읽어 줌)
-    root.append(ui.form, ui.examples, ui.engine, settingsPanel(), ui.out);
+    root.append(ui.form, ui.examples, ui.photoExamples, ui.engine, settingsPanel(), ui.out);
+    showPhotoExamples();
     updateEngine();
     const q0 = new URLSearchParams(location.search).get('q');                 // 주소의 ?q= 로 바로 묻기(공유용)
-    if (q0) { ui.input.value = q0; run(q0); }
+    checkBridge().then(() => { if (q0) { ui.input.value = q0; run(q0); } });  // 다리 서버를 확인한 뒤에 묻는다
+  }
+  function showPhotoExamples() {                                              // 사진·사진 속 장면을 찾는 대표 질문(눌러서 바로 묻기)
+    if (!ui.photoExamples) return;
+    ui.photoExamples.replaceChildren(
+      $('p', { class: 'eyebrow', text: '사진으로 찾기' }),
+      $('ul', { class: 'photo-chip-grid' }, PHOTO_EXAMPLES.map((x) => {
+        const ph = LEX.photos.find((p) => p.id === x.photo);                  // 그래프에서 읽은 사진(썸네일)
+        const img = ph && ph.thumb ? $('img', { src: ph.thumb, alt: '', loading: 'lazy', onerror: (e) => e.target.remove() }) : null;  // 비공개 사진은 로그인 전엔 안 보이므로 지운다
+        return $('li', {}, [$('button', { type: 'button', class: 'photo-chip', onclick: () => { ui.input.value = x.q; run(x.q); } }, [
+          $('span', { class: 'photo-chip-img', 'aria-hidden': 'true' }, [img]),
+          $('span', { class: 'photo-chip-text' }, [$('span', { class: 'photo-chip-q', text: x.q }),
+            ph ? $('span', { class: 'photo-chip-meta', text: ph.name + (/비공개/.test(ph.access || '') ? ' · 로그인' : '') }) : null]),
+        ])]);
+      })),
+    );
   }
   function updateEngine() {                                                   // 지금 어떤 변환기를 쓰는지 표시
-    const on = store.get('useLlm', '0') === '1';
-    const p = store.get('provider', 'anthropic');
-    ui.engine.textContent = on ? `변환기: LLM(${p === 'ollama' ? 'Ollama ' + store.get('ollamaModel', 'qwen2.5:7b') : store.get('anthropicModel', 'claude-haiku-5-5')}) — 실패하면 규칙으로 돌아갑니다`
-      : '변환기: 규칙(질문 유형 9가지 + 그래프에서 읽은 이름 사전). 아래 ‘LLM 설정’에서 바꿀 수 있습니다.';
+    if (!ui.engine) return;
+    const wanted = store.get('useLlm', '1') === '1';
+    if (wanted && provider() === 'ollama') ui.engine.textContent = `변환기: Ollama ${store.get('ollamaModel', 'qwen2.5:7b')} — 실패하면 규칙으로 돌아갑니다`;
+    else if (wanted && bridgeOk) ui.engine.textContent = `변환기: Claude(${bridgeOk.model} · Claude Code CLI, 내 구독) — 질문을 SPARQL 로 바꾸고 답을 씁니다. 실패하면 규칙으로 돌아갑니다`;
+    else if (wanted && bridgeOk === false) ui.engine.textContent = '변환기: 규칙 — Claude 다리 서버(sparql/claude_bridge.py)가 꺼져 있어 규칙으로 답합니다.';
+    else if (wanted) ui.engine.textContent = '변환기: Claude 다리 서버를 확인하는 중…';
+    else ui.engine.textContent = '변환기: 규칙(질문 유형 10가지 + 그래프에서 읽은 이름 사전). 아래 ‘LLM 설정’에서 바꿀 수 있습니다.';
   }
   function settingsPanel() {                                                  // LLM 설정(접혀 있음)
     const field = (label, input) => $('label', { class: 'ask-field' }, [$('span', { text: label }), input]);
     const use = $('input', { type: 'checkbox', onchange: (e) => { store.set('useLlm', e.target.checked ? '1' : '0'); updateEngine(); } });
-    use.checked = store.get('useLlm', '0') === '1';
+    use.checked = store.get('useLlm', '1') === '1';
     const prov = $('select', { onchange: (e) => { store.set('provider', e.target.value); updateEngine(); } },
-      [$('option', { value: 'anthropic', text: 'Anthropic API(내 키)' }), $('option', { value: 'ollama', text: 'Ollama(이 컴퓨터)' })]);
-    prov.value = store.get('provider', 'anthropic');
-    const key = $('input', { type: 'password', autocomplete: 'off', placeholder: 'sk-ant-…', onchange: (e) => store.set('anthropicKey', e.target.value.trim()) });
-    key.value = store.get('anthropicKey', '');
-    const model = $('input', { type: 'text', onchange: (e) => { store.set('anthropicModel', e.target.value.trim()); updateEngine(); } });
-    model.value = store.get('anthropicModel', 'claude-haiku-5-5');
+      [$('option', { value: 'claude', text: 'Claude Code CLI(내 구독, 이 컴퓨터의 다리 서버)' }), $('option', { value: 'ollama', text: 'Ollama(이 컴퓨터)' })]);
+    prov.value = provider();
+    const url = $('input', { type: 'text', onchange: (e) => { store.set('bridgeUrl', e.target.value.trim() || BRIDGE); checkBridge(); } });
+    url.value = bridgeUrl();
     const om = $('input', { type: 'text', onchange: (e) => { store.set('ollamaModel', e.target.value.trim()); updateEngine(); } });
     om.value = store.get('ollamaModel', 'qwen2.5:7b');
     return $('details', { class: 'ask-settings' }, [
       $('summary', { text: 'LLM 설정(선택)' }),
-      $('p', { class: 'notice', text: 'API 키는 이 브라우저(localStorage)에만 저장되고 이 서버로 보내지 않습니다. 다른 사람이 쓰는 컴퓨터나 공개 사이트에서는 키를 넣지 마세요. LLM 이 쓴 답은 결과 표와 반드시 대조하세요.' }),
+      $('p', { class: 'notice', text: 'Claude 는 API 키 없이, 이 컴퓨터에서 켠 다리 서버(py sparql/claude_bridge.py)가 Claude Code CLI 로 내 Claude 구독을 써서 답합니다. 질문과 결과 표가 Claude 로 갑니다. 다리 서버는 이 컴퓨터(127.0.0.1)에서만 받으므로 다른 사람의 브라우저에서는 규칙으로 답합니다. LLM 이 쓴 답은 결과 표와 반드시 대조하세요.' }),
       $('label', { class: 'ask-check' }, [use, $('span', { text: ' 질문을 LLM 으로 SPARQL 로 바꾸고, 답도 LLM 이 쓰게 하기' })]),
-      field('제공자', prov), field('Anthropic API 키', key), field('Anthropic 모델', model), field('Ollama 모델', om),
+      field('제공자', prov), field('Claude 다리 서버', url), field('Ollama 모델', om),
     ]);
   }
 
@@ -548,7 +681,7 @@
       const u = understand(text);                                             // 1. 질문 이해
       let plan, how = 'rule';                                                 // 2. SPARQL 만들기
       if (overrideQuery) { plan = { title: '고친 질의', query: safeSelect(overrideQuery) }; how = 'edit'; }
-      else if (store.get('useLlm', '0') === '1') {
+      else if (llmOn()) {
         try { plan = await llmPlan(u); how = 'llm'; } catch (e) { plan = BUILD[u.intent](u); how = 'rule'; u.llmError = e.message; }
       } else plan = BUILD[u.intent](u);
       let result;                                                             // 3. 실행
@@ -563,7 +696,8 @@
       else {
         let t;
         try { t = await llmAnswer(text, result.rows); } catch (e) { t = `결과 ${result.rows.length}행을 찾았습니다. 표를 확인하세요. (답 쓰기 실패: ${e.message})`; }
-        ans = { text: t, items: [] };
+        const photoRows = ['title', 'page', 'label'].every((v) => result.vars.includes(v));  // LLM 질의도 사진 열을 돌려주면 사진 카드로
+        ans = { text: t, items: photoRows ? photoCards(result.rows, u.terms || photoTerms(text, u.ent), u.sourceAsked) : [] };
       }
       show(u, plan, how, result, ans);
     } catch (e) {
@@ -572,17 +706,19 @@
   }
 
   const INTENT_NAME = { naming: '대상을 부르는 말', meaning: '말의 뜻', scenes: '생활 장면 찾기', countScenes: '장면 세기', countWords: '어휘 세기',
-    origin: '다른 언어에서 온 말', etymology: '어원', oneRoot: '같은 대상, 다른 이름', source: '문헌이 근거인 자원', keyword: '낱말 검색' };
+    origin: '다른 언어에서 온 말', etymology: '어원', oneRoot: '같은 대상, 다른 이름', source: '문헌이 근거인 자원', keyword: '낱말 검색',
+    photos: '사진·사진 속 개체' };
   function show(u, plan, how, result, ans) {                                  // 결과 그리기
     const chips = [];                                                         // 알아들은 개체
     if (u.ent.group) chips.push(['문화권', u.ent.group.name]);
-    if (u.ent.aspect) chips.push(['측면', `${u.ent.aspect.label} ${u.ent.aspect.value}`]);
+    if (u.ent.aspect && u.intent !== 'photos') chips.push(['측면', `${u.ent.aspect.label} ${u.ent.aspect.value}`]);  // 사진 검색은 측면을 쓰지 않는다
     if (u.ent.place) chips.push(['장소', u.ent.place.name]);
     u.ent.concepts.forEach((c) => chips.push(['생활 대상', c.name]));
     u.ent.labels.forEach((l) => chips.push(['어휘', l.name]));
     if (u.ent.lang) chips.push(['기원 언어', u.ent.lang.name]);
     if (u.ent.ref) chips.push(['출처', `${u.ent.ref.author}(${u.ent.ref.year})`]);
     if (u.keyword) chips.push(['검색어', u.keyword]);
+    (u.terms || []).forEach((t) => chips.push(['사진 검색어', t]));
 
     const qBox = $('textarea', { class: 'code ask-query', rows: String(Math.min(16, plan.query.split('\n').length + 1)), spellcheck: 'false', 'aria-label': 'SPARQL 질의' });
     qBox.value = PREFIXES + plan.query;                                       // 실제로 보낸 질의 그대로
@@ -615,11 +751,20 @@
     );
   }
   function card(it) {                                                         // 결과 카드 하나
-    return $('article', { class: 'scene-card' }, [
+    const same = it.link && it.link.startsWith(location.origin);              // 이 사이트 안 링크(사진)는 같은 창에서
+    const a = (href, text) => $('a', same ? { href, text } : { href, target: '_blank', rel: 'noopener', text });
+    return $('article', { class: 'scene-card' + (it.img || it.notes ? ' photo-card-result' : '') }, [
+      it.img ? $('a', { class: 'ask-photo', href: it.link, tabindex: '-1', 'aria-hidden': 'true' }, [
+        $('img', { src: it.img, alt: '', loading: 'lazy', onerror: (e) => e.target.parentNode.classList.add('is-locked') })]) : null,
       it.sub ? $('p', { class: 'card-meta', text: it.sub }) : null,
-      $('h3', { class: 'card-title' }, [it.link ? $('a', { href: it.link, target: '_blank', rel: 'noopener', text: it.head }) : it.head]),
+      $('h3', { class: 'card-title' }, [it.link ? a(it.link, it.head) : it.head]),
       it.body ? $('p', { class: 'card-text', text: it.body }) : null,
+      it.notes && it.notes.length ? $('ul', { class: 'ask-notes' }, it.notes.map((n) => $('li', { class: n.mark ? 'is-hit' : '', text: n.text }))) : null,
+      it.more ? $('p', { class: 'hint', text: it.more }) : null,
       it.extra ? $('p', { class: 'hint', text: it.extra }) : null,
+      it.source ? $('p', { class: 'ask-cite', text: '원문: ' + it.source }) : null,
+      it.img ? $('p', { class: 'card-actions' }, [a(it.link + '#viewer', it.linkText || '보기'),
+        it.sourceLink ? ' · ' : null, it.sourceLink ? a(it.sourceLink + '#viewer', '원문에서 보기') : null]) : null,
       it.cites && it.cites.length ? $('p', { class: 'ask-cite', text: '근거: ' + uniq(it.cites).sort().map(cite).join(' · ') }) : null,
     ]);
   }

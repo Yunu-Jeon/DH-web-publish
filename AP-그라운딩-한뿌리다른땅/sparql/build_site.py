@@ -89,13 +89,11 @@ def main():
     pages = [p for p in api("GET", "site_pages", params={"site_id": site["o:id"]}) if p["o:slug"] == PAGE_SLUG]
     page = api("PUT", f"site_pages/{pages[0]['o:id']}", page_data) if pages else api("POST", "site_pages", page_data)
 
-    # 사이트 메뉴: 이미 있는 항목(예: 자료에게 묻기)은 두고, 검색 페이지를 맨 앞, '자료 둘러보기'를 맨 뒤에 둔다
-    nav = [n for n in site.get("o:navigation", [])
-           if not (n["type"] == "page" and n["data"].get("id") == page["o:id"]) and n["type"] != "browse"]
-    nav = ([{"type": "page", "data": {"label": "", "id": page["o:id"]}, "links": []}] + nav
-           + [{"type": "browse", "data": {"label": "자료 둘러보기", "query": ""}, "links": []}])
-    api("PATCH", f"sites/{site['o:id']}", {"o:navigation": nav, "o:homepage": {"o:id": page["o:id"]},
-                                           "o:theme": SITE["o:theme"]})
+    # 사이트 메뉴·홈은 build_home.py 가 정한다. 여기서는 메뉴에 검색 페이지가 없을 때만 맨 뒤에 더한다.
+    nav = site.get("o:navigation", [])
+    if not any(n["type"] == "page" and n["data"].get("id") == page["o:id"] for n in nav):
+        nav = nav + [{"type": "page", "data": {"label": "SPARQL 질의", "id": page["o:id"]}, "links": []}]
+    api("PATCH", f"sites/{site['o:id']}", {"o:navigation": nav, "o:theme": SITE["o:theme"]})
     print(f"site {site['o:id']} /s/{SITE['o:slug']} · page {page['o:id']} /s/{SITE['o:slug']}/page/{PAGE_SLUG}")
 
 

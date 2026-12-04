@@ -25,6 +25,58 @@ class Module extends AbstractModule
         $sharedEventManager->attach('Omeka\Controller\Admin\Item', 'view.show.after', [$this, 'showItemSection']);
         $sharedEventManager->attach('Omeka\Controller\Admin\Item', 'view.show.sidebar', [$this, 'showItemSidebar']);
         $sharedEventManager->attach('Omeka\Controller\Admin\Media', 'view.show.sidebar', [$this, 'showMediaSidebar']);
+        // IIIF Server 가 매니페스트를 만든 뒤 고칠 수 있게 내는 이벤트(식별자는 요청한 컨트롤러라 '*')
+        $sharedEventManager->attach('*', 'iiifserver.manifest', [$this, 'addAnnotations']);
+    }
+
+    /**
+     * data/annotations.json 의 주석을 캔버스마다 AnnotationPage 로 넣는다(motivation commenting, 대상 #xywh).
+     * 캔버스와 주석은 아이템 미디어 순서로 맞춘다(비공개 미디어가 빠진 매니페스트에서도 어긋나지 않게).
+     */
+    public function addAnnotations(Event $event): void
+    {
+        if ($event->getParam('type') !== 'item' || $event->getParam('format') !== 'manifest') {
+            return;
+        }
+        $item = $event->getParam('resource');
+        $data = View\Helper\IiifAnnotations::forItem($item);
+        if (!$data || empty($data['canvases'])) {
+            return;
+        }
+        $position = [];
+        foreach ($item->media() as $n => $media) {
+            $position[$media->id()] = $n;
+        }
+        $manifest = $event->getParam('manifest');
+        foreach ($manifest['items'] ?? [] as $canvas) {
+            $media = method_exists($canvas, 'getResource') ? $canvas->getResource() : null;
+            $notes = $media ? ($data['canvases'][(string) ($position[$media->id()] ?? '')] ?? []) : [];
+            if (!$notes) {
+                continue;
+            }
+            $canvasId = $canvas['id'];
+            $annotations = [];
+            foreach ($notes as $i => $note) {
+                $annotations[] = [
+                    'id' => $canvasId . '/annotation/a' . ($i + 1),
+                    'type' => 'Annotation',
+                    'motivation' => 'commenting',
+                    'label' => ['ko' => [$note['label']]],
+                    'body' => [
+                        'type' => 'TextualBody',
+                        'value' => $note['label'] . (empty($note['text']) ? '' : ' — ' . $note['text']),
+                        'format' => 'text/plain',
+                        'language' => 'ko',
+                    ],
+                    'target' => $canvasId . '#xywh=' . $note['xywh'],
+                ];
+            }
+            $canvas['annotations'] = [[
+                'id' => $canvasId . '/annotation-page/1',
+                'type' => 'AnnotationPage',
+                'items' => $annotations,
+            ]];
+        }
     }
 
     public function addSectionNav(Event $event): void

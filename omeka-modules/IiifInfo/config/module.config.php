@@ -8,4 +8,9 @@ return [
             dirname(__DIR__) . '/view',
         ],
     ],
+    'view_helpers' => [
+        'invokables' => [
+            'iiifAnnotations' => View\Helper\IiifAnnotations::class,
+        ],
+    ],
 ];

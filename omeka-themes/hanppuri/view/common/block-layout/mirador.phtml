@@ -1,0 +1,31 @@
+<?php
+/**
+ * Mirador 페이지 블록(모듈 Mirador 의 common/block-layout/mirador 를 테마에서 덮어씀).
+ * 모듈은 아이템이 여럿이면 '컬렉션 목록' 하나로 묶어 고르게 한다. 여기서는 아이템마다 창을 하나씩 열어
+ * 모자이크로 나란히 놓는다(비교 실습용). Mirador 헬퍼는 옵션의 windows·workspace 를 설정 끝에 붙여 덮어쓴다.
+ *
+ * @var \Laminas\View\Renderer\PhpRenderer $this
+ * @var \Omeka\Api\Representation\SitePageBlockRepresentation $block
+ * @var \Omeka\Api\Representation\SiteBlockAttachmentRepresentation[] $attachments
+ */
+$items = [];
+foreach ($attachments as $attachment) {
+    if ($item = $attachment->item()) {
+        $items[] = $item;
+    }
+}
+if (!$items) {
+    return;
+}
+if (count($items) === 1) {
+    echo $this->mirador($items[0]);
+    return;
+}
+
+$windows = array_map(fn ($item) => [
+    'manifestId' => $this->serverUrl($this->basePath('/iiif/3/' . $item->id() . '/manifest')),
+], $items);
+echo $this->mirador($items[0], [
+    'windows' => $windows,
+    'workspace' => ['type' => 'mosaic'],
+]);

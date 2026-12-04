@@ -133,5 +133,6 @@ def add_pdfs():
         print("PDF", pdf.name, "→ 출처", item["o:id"], "· 미디어", m["o:id"], "(비공개)")
 
 
-add_records()
-add_pdfs()
+if __name__ == "__main__":  # add_excerpts.py 가 함수만 가져다 쓴다
+    add_records()
+    add_pdfs()

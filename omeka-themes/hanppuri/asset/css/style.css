@@ -251,6 +251,24 @@ button.chip { cursor: pointer; }
 button.chip:hover { border-color: var(--ink-3); color: var(--ink); }
 .chip-k { font-size: 0.75rem; font-weight: 700; color: var(--ink-3); letter-spacing: 0.04em; }
 .ask-engine { margin: 0; }
+/* 사진으로 찾기: 썸네일 + 질문을 단 칩 카드(누르면 바로 묻기) */
+.ask-photo-examples .eyebrow { margin: 0 0 6px; }
+.photo-chip-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.photo-chip { display: flex; align-items: center; gap: 10px; width: 100%; height: 100%; text-align: left; border-radius: var(--radius-sm); padding: 6px 12px 6px 6px; background: var(--surface); }
+.photo-chip:hover { border-color: var(--accent); }
+.photo-chip-img { flex: none; width: 56px; height: 56px; border-radius: 8px; overflow: hidden; background: var(--surface-2); }
+.photo-chip-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.photo-chip-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.photo-chip-q { font-size: 0.9rem; color: var(--ink); line-height: 1.4; }
+.photo-chip-meta { font-size: 0.76rem; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 사진 결과 카드: 썸네일 · 맞은 주석(강조) · Mirador/원문 링크 */
+.ask-photo { display: block; margin: -2px 0 6px; border-radius: var(--radius-sm); overflow: hidden; background: var(--surface-2); aspect-ratio: 3 / 2; }
+.ask-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ask-photo.is-locked { display: flex; align-items: center; justify-content: center; }
+.ask-photo.is-locked::after { content: "로그인하면 보이는 사진"; font-size: 0.82rem; color: var(--ink-3); }
+.ask-notes { margin: 4px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 0.88rem; color: var(--ink-2); }
+.ask-notes li { padding-left: 12px; border-left: 2px solid var(--line); }
+.ask-notes li.is-hit { border-left-color: var(--accent); color: var(--ink); }
 /* LLM 설정(접힘) */
 .ask-settings { background: var(--surface-2); border-radius: var(--radius-sm); padding: 10px 16px; font-size: 0.93rem; }
 .ask-settings summary { cursor: pointer; font-weight: 700; color: var(--ink-2); }
@@ -285,6 +303,10 @@ button.chip:hover { border-color: var(--ink-3); color: var(--ink); }
 .viewer { margin: 0 0 20px; }
 .viewer > div:first-child, .viewer .mirador, .viewer .universal-viewer { border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow); background: #000; }
 .viewer-note { margin: 8px 4px 0; }
+/* Mirador 의 뷰어 영역도 <main> 이라 위의 페이지용 main 규칙(폭 제한·가운데 여백·아래 120px)이 걸린다 → 풀어 준다 */
+main.mirador-viewer { max-width: none; margin: 0; padding: 0; }
+.viewer-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin: 0 0 10px; padding: 10px 12px 10px 16px; background: var(--surface); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: var(--radius-sm); }
+.viewer-bar p { margin: 0; color: var(--ink-2); min-width: 0; }
 
 /* ===== IIIF 정보 패널(자료 보기 아래: 매니페스트 ID·이미지 서비스 주소) ===== */
 .iiif-info { margin-top: 20px; }
@@ -301,3 +323,45 @@ button.chip:hover { border-color: var(--ink-3); color: var(--ink); }
 .copy-btn { padding: 2px 10px; font-size: 0.8rem; }
 @media (max-width: 640px) { .iiif-list > div { grid-template-columns: 1fr; } }
 .iiif-list code { overflow-wrap: anywhere; word-break: break-all; }
+
+/* ===== 홈(build_home.py): 정적 사이트 홈처럼 소개 → 이름 → 문화권 → 측면 → 사진 → 더 깊이 ===== */
+.home-hero { padding: 26px 0 10px; max-width: 54rem; }
+.home-hero h1 { font-size: clamp(2.2rem, 5.4vw, 3.6rem); margin-bottom: 0.05em; }
+.home-hero .subline { font-family: var(--font-serif); font-size: clamp(1.1rem, 2.2vw, 1.4rem); color: var(--ink-2); margin: 0 0 0.8em; }
+.home-hero .lead { margin-bottom: 1.1em; }
+.hero-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 6px; }
+.hero-actions .btn { padding: 10px 22px; font-size: 1rem; }
+.home-section { margin-top: 44px; }
+.home-section .section-title p a { color: var(--accent); }
+/* 한 뿌리, 다른 이름 */
+.word-row { display: flex; flex-wrap: wrap; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.word-chip { display: flex; flex-direction: column; gap: 2px; min-width: 9rem; padding: 14px 20px; background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--g, var(--accent)); border-radius: var(--radius-sm); text-decoration: none; box-shadow: var(--shadow); transition: transform 0.15s; }
+.word-chip:hover { transform: translateY(-2px); }
+.word-chip .word { font-family: var(--font-serif); font-size: 1.5rem; font-weight: 600; line-height: 1.3; }
+.word-chip .word-group { font-size: 0.82rem; font-weight: 700; color: var(--g, var(--ink-3)); }
+/* 세 문화권 카드: 위쪽 색 띠와 제목 링크 */
+.home-section .scene-card .card-title a { text-decoration: none; }
+.home-section .scene-card .card-title a:hover { text-decoration: underline; }
+.home-section .card-actions a { font-weight: 700; font-size: 0.9rem; color: var(--g, var(--accent)); text-decoration: none; }
+/* 생활문화의 네 측면 */
+.aspect-grid { display: grid; gap: 12px; grid-template-columns: repeat(4, 1fr); margin: 0; padding: 0; list-style: none; }
+.aspect-card { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; height: 100%; padding: 18px 20px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); text-decoration: none; box-shadow: var(--shadow); transition: border-color 0.15s, transform 0.15s; }
+.aspect-card:hover { border-color: var(--accent); transform: translateY(-2px); }
+.aspect-card .hanja { font-family: var(--font-serif); font-size: 2.4rem; line-height: 1.1; color: var(--accent); }
+.aspect-card .aspect-name { font-family: var(--font-serif); font-size: 1.15rem; font-weight: 600; }
+.aspect-card .aspect-count { font-size: 0.84rem; color: var(--ink-3); font-weight: 700; }
+@media (max-width: 760px) { .aspect-grid { grid-template-columns: repeat(2, 1fr); } }
+/* 사진 */
+.photo-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); margin: 0; padding: 0; list-style: none; }
+.photo-card { display: block; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; text-decoration: none; box-shadow: var(--shadow); }
+.photo-card img { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: cover; background: var(--surface-2); transition: transform 0.3s; }
+.photo-card:hover img { transform: scale(1.03); }
+.photo-title { display: block; padding: 12px 16px 0; font-family: var(--font-serif); font-size: 1.1rem; font-weight: 600; }
+.photo-credit { display: block; padding: 2px 16px 14px; font-size: 0.8rem; color: var(--ink-3); }
+/* 더 깊이 보기 */
+.path-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); margin: 0; padding: 0; list-style: none; }
+.path-card { display: flex; flex-direction: column; gap: 4px; height: 100%; padding: 16px 18px; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius-sm); text-decoration: none; }
+.path-card:hover { border-color: var(--ink-3); }
+.path-card strong { font-family: var(--font-serif); font-size: 1.05rem; }
+.path-card span { font-size: 0.88rem; color: var(--ink-2); }
+.path-card strong::after { content: " →"; color: var(--accent); }

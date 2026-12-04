@@ -13,6 +13,24 @@ button.chip { cursor: pointer; }
 button.chip:hover { border-color: var(--ink-3); color: var(--ink); }
 .chip-k { font-size: 0.75rem; font-weight: 700; color: var(--ink-3); letter-spacing: 0.04em; }
 .ask-engine { margin: 0; }
+/* 사진으로 찾기: 썸네일 + 질문을 단 칩 카드(누르면 바로 묻기) */
+.ask-photo-examples .eyebrow { margin: 0 0 6px; }
+.photo-chip-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.photo-chip { display: flex; align-items: center; gap: 10px; width: 100%; height: 100%; text-align: left; border-radius: var(--radius-sm); padding: 6px 12px 6px 6px; background: var(--surface); }
+.photo-chip:hover { border-color: var(--accent); }
+.photo-chip-img { flex: none; width: 56px; height: 56px; border-radius: 8px; overflow: hidden; background: var(--surface-2); }
+.photo-chip-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.photo-chip-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.photo-chip-q { font-size: 0.9rem; color: var(--ink); line-height: 1.4; }
+.photo-chip-meta { font-size: 0.76rem; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 사진 결과 카드: 썸네일 · 맞은 주석(강조) · Mirador/원문 링크 */
+.ask-photo { display: block; margin: -2px 0 6px; border-radius: var(--radius-sm); overflow: hidden; background: var(--surface-2); aspect-ratio: 3 / 2; }
+.ask-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ask-photo.is-locked { display: flex; align-items: center; justify-content: center; }
+.ask-photo.is-locked::after { content: "로그인하면 보이는 사진"; font-size: 0.82rem; color: var(--ink-3); }
+.ask-notes { margin: 4px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 0.88rem; color: var(--ink-2); }
+.ask-notes li { padding-left: 12px; border-left: 2px solid var(--line); }
+.ask-notes li.is-hit { border-left-color: var(--accent); color: var(--ink); }
 /* LLM 설정(접힘) */
 .ask-settings { background: var(--surface-2); border-radius: var(--radius-sm); padding: 10px 16px; font-size: 0.93rem; }
 .ask-settings summary { cursor: pointer; font-weight: 700; color: var(--ink-2); }
