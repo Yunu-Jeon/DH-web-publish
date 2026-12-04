@@ -16,6 +16,8 @@ $this->headScript()->prependFile($this->assetUrl('js/global.js', 'Omeka'));
 $this->headScript()->prependFile($this->assetUrl('vendor/jquery/jquery.min.js', 'Omeka'));
 // 자료에게 묻기: <div class="ask-app"> 가 있는 페이지에서만 동작(다른 페이지에서는 바로 끝남)
 $this->headScript()->appendFile($this->assetUrl('js/ask.js'), 'text/javascript', ['defer' => 'defer']);
+$this->headScript()->appendFile($this->assetUrl('js/home.js'), 'text/javascript', ['defer' => 'defer']);  // 홈 사진 띠 단추(없는 페이지에서는 아무것도 안 함)
+$this->headScript()->appendFile($this->assetUrl('js/assistant.js'), 'text/javascript', ['defer' => 'defer']);  // 오른쪽 아래 제보·챗봇 대화창(ask.js 엔진을 씀)
 $this->jsTranslate();
 $this->trigger('view.layout');
 $userBar = $this->userBar();

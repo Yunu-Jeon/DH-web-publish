@@ -6,11 +6,11 @@
 (function () {
   'use strict';                                                               // 엄격 모드: 실수로 만든 전역 변수를 막는다
   const root = document.querySelector('#ask-app, .ask-app');                  // 화면을 그릴 자리(HTML 블록이 id 를 지울 수 있어 class 도 본다)
-  if (!root) return;                                                          // 이 페이지가 아니면 아무것도 하지 않는다
+  const conf = (root && root.dataset) || {};                                  // 페이지가 아니면(챗봇만 쓸 때) 기본값
 
   // ===== 설정 =====
-  const ENDPOINT = root.dataset.endpoint || '/sparql';                        // Omeka Sparql 모듈의 엔드포인트(같은 서버)
-  const GRAPH = root.dataset.graph || 'https://yunu-jeon.github.io/DH-Korean-Diaspora/graph/grounding';  // 그라운딩 결과 그래프
+  const ENDPOINT = conf.endpoint || '/sparql';                        // Omeka Sparql 모듈의 엔드포인트(같은 서버)
+  const GRAPH = conf.graph || 'https://yunu-jeon.github.io/DH-Korean-Diaspora/graph/grounding';  // 그라운딩 결과 그래프
   const ITEM = 'https://yunu-jeon.github.io/DH-Korean-Diaspora/item.html?id=';  // 원 아카이브의 개별 자원 주소
   const PREFIXES = [                                                          // 모든 질의 앞에 붙는 접두어
     'PREFIX dcterms: <http://purl.org/dc/terms/>',
@@ -24,7 +24,7 @@
     'PREFIX oa: <http://www.w3.org/ns/oa#>',
   ].join('\n') + '\n';
   const FROM = 'FROM <' + GRAPH + '>';                                        // 그라운딩 그래프만 검색한다
-  const PHOTO_GRAPH = root.dataset.photoGraph || 'https://yunu-jeon.github.io/DH-Korean-Diaspora/graph/photos';  // 사진·사진 속 개체 주석 그래프
+  const PHOTO_GRAPH = conf.photoGraph || 'https://yunu-jeon.github.io/DH-Korean-Diaspora/graph/photos';  // 사진·사진 속 개체 주석 그래프
   const FROM_PHOTOS = FROM + ' FROM <' + PHOTO_GRAPH + '>';                  // 사진 질문: 두 그래프를 함께(문화권 이름은 그라운딩 쪽에 있다)
   const BRIDGE = 'http://127.0.0.1:8787';                                     // Claude 다리 서버 기본 주소(LLM 설정에서 바꿀 수 있음)
   const PHOTO_WORDS = ['사진', '이미지', '찍은', '찍힌', '광고', '순서지', '간판', '이름표', '현수막', '문양', '로고', '상표', '원문', '발췌', '사진 속'];  // 사진을 묻는 말
@@ -672,16 +672,14 @@
     ]);
   }
 
-  async function run(text, overrideQuery) {                                   // 질문 하나 처리
-    text = (text || '').trim();
-    if (!text && !overrideQuery) return;
-    ui.out.replaceChildren($('p', { class: 'hint', text: '찾는 중…' }));
-    try {
+  // 질문 하나 → { u, plan, how, result, ans }. 이 페이지와 화면 구석의 챗봇(assistant.js)이 함께 쓴다.
+  // useLlm: true 면 LLM(다리 서버의 Claude 또는 Ollama)으로 질의를 쓰고 답한다. 실패하면 규칙으로 돌아간다.
+  async function answer(text, { useLlm = false, overrideQuery = null } = {}) {
       if (!LEX.groups.length) await loadLexicon();                            // 사전이 없으면 먼저 읽기
       const u = understand(text);                                             // 1. 질문 이해
       let plan, how = 'rule';                                                 // 2. SPARQL 만들기
       if (overrideQuery) { plan = { title: '고친 질의', query: safeSelect(overrideQuery) }; how = 'edit'; }
-      else if (llmOn()) {
+      else if (useLlm) {
         try { plan = await llmPlan(u); how = 'llm'; } catch (e) { plan = BUILD[u.intent](u); how = 'rule'; u.llmError = e.message; }
       } else plan = BUILD[u.intent](u);
       let result;                                                             // 3. 실행
@@ -699,7 +697,16 @@
         const photoRows = ['title', 'page', 'label'].every((v) => result.vars.includes(v));  // LLM 질의도 사진 열을 돌려주면 사진 카드로
         ans = { text: t, items: photoRows ? photoCards(result.rows, u.terms || photoTerms(text, u.ent), u.sourceAsked) : [] };
       }
-      show(u, plan, how, result, ans);
+      return { u, plan, how, result, ans };
+  }
+
+  async function run(text, overrideQuery) {                                   // 이 페이지에서 질문 하나 처리
+    text = (text || '').trim();
+    if (!text && !overrideQuery) return;
+    ui.out.replaceChildren($('p', { class: 'hint', text: '찾는 중…' }));
+    try {
+      const r = await answer(text, { useLlm: llmOn(), overrideQuery });
+      show(r.u, r.plan, r.how, r.result, r.ans);
     } catch (e) {
       ui.out.replaceChildren($('p', { class: 'notice', text: '검색하지 못했습니다. ' + e.message }));
     }
@@ -776,6 +783,15 @@
     ])]);
   }
 
+  // 챗봇(assistant.js)이 쓰는 엔진: 질문에 답하기, 다리 서버(Claude) 확인, 쪽수 표기, 예시 질문
+  window.AskEngine = {
+    answer,
+    checkBridge: async () => !!(await checkBridge()),
+    cite,
+    examples: EXAMPLES,
+    photoExamples: PHOTO_EXAMPLES.map((x) => x.q),
+  };
+  if (!root) return;                                                          // '자료에게 묻기' 페이지가 아니면 화면은 그리지 않는다
   render();                                                                   // 화면 그리기 시작
   loadLexicon().catch((e) => { ui.engine.textContent = '이름 사전을 읽지 못했습니다: ' + e.message; });  // 사전 미리 읽기
 })();

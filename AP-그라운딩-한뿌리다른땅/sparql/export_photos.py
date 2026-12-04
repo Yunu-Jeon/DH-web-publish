@@ -4,7 +4,7 @@
 
   ph:photo-1061 a foaf:Image ; dcterms:title "…" ; rico:identifier "record:…" ;
       dcterms:spatial ric:group-zainichi ; dcterms:subject ric:concept-kimchi ;      # 그라운딩 그래프의 IRI 와 같다
-      foaf:page <…/s/hanppuri/item/1061> ; foaf:thumbnail <…/iiif/3/1063/full/400,/0/default.jpg> ;
+      foaf:page <…/s/hanppuri/item/1061> ; foaf:thumbnail <…/files/medium/….jpg> ;
       dcterms:hasFormat <…/iiif/3/1061/manifest> ; dcterms:accessRights "공개" .
   ph:photo-1061-a2 a oa:Annotation ; oa:motivatedBy oa:commenting ;              # 사진 속 개체
       rdfs:label "「ケジャン」 이름표" ; oa:bodyValue "게장을 가타카나로…" ; dcterms:type "사진 속 개체" ;
@@ -73,7 +73,13 @@ def main():
         g.add((photo, DCTERMS.hasFormat, URIRef(f"{SITE}/iiif/3/{item_id}/manifest")))
         g.add((photo, DCTERMS.accessRights, Literal("공개" if it["o:is_public"] else "비공개(로그인한 사람만)")))
         if media:
-            g.add((photo, FOAF.thumbnail, URIRef(f"{SITE}/iiif/3/{media[0]}/full/400,/0/default.jpg")))
+            # 썸네일: 올린 사진은 Omeka 의 medium 썸네일(작은 원본도 키우지 않음), 소장처 IIIF 이미지는 그쪽 서비스에서 최대 400px
+            m = get(f"media/{media[0]}")
+            if m.get("o:ingester") == "iiif":
+                thumb = m["o:source"].removesuffix("/info.json") + "/full/!400,400/0/default.jpg"
+            else:
+                thumb = (m.get("o:thumbnail_urls") or {}).get("medium") or f"{SITE}/iiif/3/{media[0]}/full/max/0/default.jpg"
+            g.add((photo, FOAF.thumbnail, URIRef(thumb)))
         for term, pred in [("dcterms:description", DCTERMS.description), ("dcterms:date", DCTERMS.date), ("dcterms:type", DCTERMS.type)]:
             for v in it.get(term, []):
                 g.add((photo, pred, Literal(v["@value"])))
