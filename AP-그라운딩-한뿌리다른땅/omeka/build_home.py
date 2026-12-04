@@ -1,10 +1,12 @@
 # -*- coding: utf-8 -*-
 """Omeka 사이트 「한 뿌리, 다른 땅」의 홈 페이지를 만든다(있으면 고친다).
-소개·기획 의도 → 생활문화의 네 측면(설명) → 큰 사진 위 소개 + 세 문화권(썸네일) → 사진 띠 → 더 깊이 보기.
-숫자는 실행할 때 Omeka API 에서 센다. 홈으로 지정하고, 메뉴는 자료 둘러보기 · 자료에게 묻기 · SPARQL 질의 순서(제보하기·챗봇은 테마의 assistant.js 대화창).
+소개·기획 의도 → 생활문화의 네 측면(설명) → 큰 사진 + 세 문화권(썸네일) → 사진 띠 → 제보 안내 → 더 깊이 보기.
+측면 페이지 넷(aspect-eat·call·work·learn)도 만든다: 그 측면의 생활 장면을 문화권별로 설명·사진·말·각주까지.
+숫자는 실행할 때 Omeka API 에서 센다. 홈으로 지정하고, 메뉴는 자료 둘러보기 · 자료에게 묻기 · SPARQL 질의(연구자용) 순서.
+제보하기 단추는 테마의 assistant.js 가 대화형 제보 창으로 연다.
 사용: py build_home.py <키 JSON>
 """
-import sys, json, html, urllib.request, urllib.parse
+import sys, re, json, html, urllib.request, urllib.parse
 from pathlib import Path
 
 KEY = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
@@ -133,25 +135,15 @@ def home_html():
             '<ul class="aspect-grid">']
     for value, hanja, key, desc in ASPECTS:
         q = {"property[0][property]": ASPECT, "property[0][type]": "eq", "property[0][text]": value}
-        out.append(f'<li><a class="aspect-card aspect-{key}" href="{esc(browse(q))}"><span class="hanja">{hanja}</span>'
+        out.append(f'<li><a class="aspect-card aspect-{key}" href="{S}/page/aspect-{key}"><span class="hanja">{hanja}</span>'
                    f'<span class="aspect-name">{esc(value)}</span><span class="aspect-desc">{esc(desc)}</span>'
                    f'<span class="aspect-count">{count(q)}건</span></a></li>')
     out.append("</ul></div>")
 
-    # ② 큰 사진 위에 소개(유리 패널) + 오른쪽에 문화권 목록(썸네일)
+    # ② 큰 사진(아래 유리 캡션) + 오른쪽에 문화권 목록(썸네일)
     out += ['<div class="home-stage">',
            '<div class="hero-visual">',
            f'<img class="hero-img" src="{esc(image_url(hero, 1600))}" alt="{esc(hero["o:title"])}">',
-           '<div class="hero-copy">',
-           '<p class="hero-eyebrow">한인 디아스포라 생활문화·어휘 아카이브</p>',
-           '<h1>한 뿌리, 다른 땅</h1>',
-           '<p class="hero-sub">One Root, Other Soils</p>',
-           '<p class="hero-lead">고려인·재일조선인·하와이 한인이 무엇을 먹고, 무엇이라 부르고, 어떻게 일하고 배웠는지를 '
-           f'출처 문헌 {sources}편에서 쪽수까지 근거를 달아 모았습니다.</p>',
-           '<p class="hero-actions">'
-           f'<a class="glass-btn glass-btn-solid" href="{S}/item">자료 둘러보기</a> '
-           f'<a class="glass-btn" href="{S}/page/ask">자료에게 묻기</a></p>',
-           '</div>',
            f'<a class="hero-caption glass" href="{S}/item/{hero["o:id"]}">'
            f'<span class="hero-caption-title">{esc(hero["o:title"])}</span>'
            f'<span class="hero-caption-meta">{esc(group_name(hero))} · {esc(val(hero, "dcterms:date")[:4])} · {esc(val(hero, "dcterms:rightsHolder"))}</span>'
@@ -186,21 +178,160 @@ def home_html():
                    f'<span class="rail-credit">{esc(val(p, "dcterms:rightsHolder"))}</span></span></a></li>')
     out.append('</ul></div></div>')
 
-    # 더 깊이 보기
+    # ④ 제보 안내: 무엇을 모으고 어떻게 공개되는지 + 큰 제보하기 단추(테마의 assistant.js 가 대화형 제보 창으로 연다)
+    out.append('<div class="home-section home-contribute"><div class="contribute-intro">'
+               '<p class="contribute-eyebrow">이용자 제보</p>'
+               '<h2>우리 집에서는 이렇게 불렀어요</h2>'
+               '<p>할머니가 부르던 음식 이름, 집안에서 쓰던 호칭처럼 문헌에 잘 남지 않은 말을 모읍니다. '
+               '같은 김치도 땅마다 ‘짐치’, ‘기무치’, ‘Kim Chee’로 불렸듯, 여러분이 기억하는 이름이 이 아카이브의 빈칸을 채웁니다.</p>'
+               f'<p class="contribute-actions"><a class="contribute-open" href="{S}/page/contribute">제보하기</a>'
+               f'<a class="contribute-form-link" href="{S}/page/contribute">양식으로 한 번에 쓰기 →</a></p></div>'
+               '<ol class="contribute-steps">'
+               '<li><strong>알려 주기</strong><span>말·호칭과 뜻, 어느 문화권에서 썼는지를 적습니다. 쓰던 곳과 때, 기억은 적고 싶은 만큼만. 대화하듯 한 단계씩 물어봅니다.</span></li>'
+               '<li><strong>검수</strong><span>보내 주신 내용은 바로 보이지 않습니다. 관리자가 읽고 개인정보가 없는지 확인합니다.</span></li>'
+               '<li><strong>공개</strong><span>‘이용자 제보’ 표시를 달아 공개합니다. 문헌 근거가 있는 자료와는 구분해서 보여 줍니다.</span></li>'
+               '</ol>'
+               '<p class="contribute-privacy">이름은 적지 않아도 되고 연락처는 받지 않습니다. 다른 사람의 실명이나 연락처는 적지 말아 주세요.</p>'
+               '</div>')
+
+    # 더 깊이 보기(온톨로지 정의서는 푸터에 있다)
     out.append('<div class="home-section"><div class="section-title"><h2>더 깊이 보기</h2><p>데이터를 직접 다뤄 보기</p></div>'
                '<ul class="path-grid">'
-               f'<li><a class="path-card" href="{S}/page/contribute"><strong>제보하기</strong>'
-               '<span>우리 집에서 쓰던 말·호칭을 알려 주세요. 검수를 거쳐 ‘이용자 제보’로 공개합니다.</span></a></li>'
                f'<li><a class="path-card" href="{S}/page/ask"><strong>자료에게 묻기</strong>'
                '<span>우리말로 물으면 지식그래프에서 찾아 답합니다.</span></a></li>'
-               f'<li><a class="path-card" href="{S}/page/sparql"><strong>SPARQL 질의</strong>'
-               '<span>연구자용. 예제 질의 12개로 그라운딩 결과와 값 단위 근거를 검색합니다.</span></a></li>'
-               '<li><a class="path-card" href="https://yunu-jeon.github.io/DH-Korean-Diaspora/ns"><strong>Diaspora Ontology</strong>'
-               '<span>이 아카이브가 정의한 어휘(dia:)의 정의서.</span></a></li>'
+               f'<li><a class="path-card" href="{S}/page/sparql"><strong>SPARQL 질의 <span class="badge-research">연구자용</span></strong>'
+               '<span>예제 질의 12개로 그라운딩 결과와 값 단위 근거를 검색합니다. SPARQL 을 아는 분을 위한 화면입니다.</span></a></li>'
                '<li><a class="path-card" href="https://yunu-jeon.github.io/DH-Korean-Diaspora/"><strong>정적 아카이브</strong>'
                '<span>지도와 전시 서사로 보는 원래 사이트.</span></a></li>'
                "</ul></div>")
     return "\n".join(out)
+
+
+GROUP_ORDER = [("고려인", "group-koryo"), ("재일조선인", "group-zainichi"), ("하와이 한인", "group-hawaii")]
+
+
+def all_items(**params):
+    out, page = [], 1
+    while True:
+        rows = api("GET", "items", params={**params, "site_id": 1, "is_public": 1, "per_page": 100, "page": page})
+        out += rows
+        if len(rows) < 100:
+            return out
+        page += 1
+
+
+def res_ids(it, term):
+    return [v["value_resource_id"] for v in it.get(term, []) if v.get("value_resource_id")]
+
+
+def aspect_html(value, hanja, key, desc, d):
+    """측면 페이지: 그 측면의 생활 장면을 문화권별로, 설명 전문·관련 사진·생활 대상과 그 문화권의 말·각주까지 한 화면에."""
+    scenes = [s for s in d["scenes"] if value in [v.get("@value") for v in s.get("dia:aspect", [])]]
+    concepts = [c for c in d["concepts"] if value in [v.get("@value") for v in c.get("dia:aspect", [])]]
+    concept_ids = {c["o:id"] for c in concepts}
+    words = [w for w in d["words"] if set(res_ids(w, "dia:denotes")) & concept_ids]
+    out = [f'<div class="aspect-head aspect-{key}"><span class="hanja">{hanja}</span><div>'
+           '<p class="aspect-eyebrow">생활문화의 네 측면</p>'
+           f'<h2>{esc(value)}</h2><p class="aspect-lead">{esc(desc)}</p>'
+           f'<p class="aspect-stats">생활 장면 {len(scenes)} · 생활 대상 {len(concepts)} · 어휘 {len(words)}</p></div></div>',
+           '<ul class="aspect-switch">']
+    for v2, h2, k2, _ in ASPECTS:
+        cls = ' class="is-current"' if k2 == key else ""
+        out.append(f'<li><a{cls} href="{S}/page/aspect-{k2}"><span>{h2}</span> {esc(v2)}</a></li>')
+    out.append("</ul>")
+
+    for gname, gcls in GROUP_ORDER:
+        rows = [s for s in scenes if group_name(s) == gname]
+        if not rows:
+            continue
+        out.append(f'<div class="aspect-group {gcls}"><h2 class="aspect-group-title">{esc(gname)}<span>생활 장면 {len(rows)}</span></h2>')
+        for s in rows:
+            out.append(scene_html(s, gname, d))
+        out.append("</div>")
+
+    # 같은 대상, 다른 이름: 이 측면의 생활 대상마다 문화권별로 부른 말
+    table = []
+    for c in concepts:
+        cells = []
+        for gname, _ in GROUP_ORDER:
+            ws = [w for w in words if c["o:id"] in res_ids(w, "dia:denotes") and group_name(w) == gname]
+            cells.append(", ".join(f'<a href="{S}/item/{w["o:id"]}">{esc(w["o:title"])}</a>' for w in ws) or '<span class="none">—</span>')
+        if any("href" in x for x in cells):
+            table.append(f'<tr><th scope="row"><a href="{S}/item/{c["o:id"]}">{esc(c["o:title"])}</a></th>'
+                         + "".join(f"<td>{x}</td>" for x in cells) + "</tr>")
+    if table:
+        out.append('<div class="aspect-words"><h2>같은 대상, 다른 이름</h2>'
+                   '<p>이 측면의 생활 대상을 문화권마다 무엇이라 불렀는지 나란히 놓았습니다. 말을 누르면 뜻과 근거를 볼 수 있습니다.</p>'
+                   '<div class="table-scroll"><table><thead><tr><th scope="col">생활 대상</th>'
+                   + "".join(f'<th scope="col" class="{gcls}">{esc(g)}</th>' for g, gcls in GROUP_ORDER)
+                   + "</tr></thead><tbody>" + "".join(table) + "</tbody></table></div></div>")
+    return "\n".join(out)
+
+
+def scene_html(s, gname, d):
+    notes = {}  # "kwon2020:107" → 번호
+
+    def refs(v):
+        nums = []
+        for loc in (v.get("@annotation") or {}).get("prov:atLocation", []):
+            notes.setdefault(loc["@value"], len(notes) + 1)
+            nums.append(notes[loc["@value"]])
+        return "".join(f'<sup class="fn-ref">{n}</sup>' for n in sorted(set(nums)))
+
+    def basis(v):
+        b = ((v.get("@annotation") or {}).get("dia:basis") or [{}])[0].get("@value", "")
+        return {"해석": ' <span class="basis basis-interp">해석</span>',
+                "문헌 외": ' <span class="basis basis-extra">문헌 외</span>'}.get(b, "")
+
+    paras = "".join(f'<p>{esc(v["@value"])}{refs(v)}{basis(v)}</p>' for v in s.get("dcterms:description", []))
+    places = [v.get("display_title") for v in s.get("dcterms:spatial", []) if v.get("display_title") not in (None, gname)]
+    meta = " · ".join(x for x in [*places, val(s, "dcterms:temporal")] if x)
+
+    subjects = res_ids(s, "dcterms:subject")
+    terms = []
+    for v in s.get("dcterms:subject", []):
+        if not v.get("value_resource_id"):
+            continue
+        ws = [w["o:title"] for w in d["words"] if v["value_resource_id"] in res_ids(w, "dia:denotes") and group_name(w) == gname]
+        said = f'<span class="scene-words">{esc(" · ".join(ws))}</span>' if ws else ""
+        terms.append(f'<li><a href="{S}/item/{v["value_resource_id"]}">{esc(v["display_title"])}</a>{said}</li>')
+    photos = [p for p in d["photos"] if set(res_ids(p, "dcterms:subject")) & set(subjects) and group_name(p) == gname][:3]
+
+    fn = []
+    for key, n in notes.items():
+        sid, _, page = key.partition(":")
+        src = d["sources"].get(sid)
+        where = f"{page}쪽" if page.replace("-", "").isdigit() else page
+        if src:
+            who = re.sub(r"\s*\(.*\)$", "", val(src, "dcterms:creator"))
+            year = val(src, "dcterms:date")[:4]
+            label = f'{esc(who)}{f"({year})" if year else ""}, <a href="{S}/item/{src["o:id"]}">「{esc(src["o:title"])}」</a>'
+        else:
+            label = esc(sid)
+        fn.append(f"<li>{label}, {esc(where)}</li>")
+
+    out = [f'<div class="aspect-scene{" has-photos" if photos else ""}">']
+    if photos:
+        out.append('<div class="scene-photos">' + "".join(
+            f'<a href="{S}/item/{p["o:id"]}" title="{esc(p["o:title"])}"><img src="{esc(image_url(p, 600))}" alt="{esc(p["o:title"])}" loading="lazy"></a>'
+            for p in photos) + "</div>")
+    out.append('<div class="scene-text">'
+               f'<h3><a href="{S}/item/{s["o:id"]}">{esc(s["o:title"])}</a></h3>'
+               + (f'<p class="scene-meta">{esc(meta)}</p>' if meta else "") + paras
+               + (f'<ul class="scene-terms">{"".join(terms)}</ul>' if terms else "")
+               + (f'<div class="footnotes"><ol>{"".join(fn)}</ol></div>' if fn else "")
+               + "</div></div>")
+    return "".join(out)
+
+
+def aspect_data():
+    t = templates()
+    tid = lambda label: [t[label]["o:id"]]
+    return {"scenes": all_items(resource_template_id=tid("생활 장면")),
+            "concepts": all_items(resource_template_id=tid("생활 대상")),
+            "words": all_items(resource_template_id=tid("어휘")),
+            "photos": public_photos(),
+            "sources": {val(x, "dcterms:identifier"): x for x in all_items(resource_template_id=tid("출처"))}}
 
 
 def main():
@@ -210,11 +341,20 @@ def main():
     pages = {p["o:slug"]: p for p in api("GET", "site_pages", params={"site_id": site["o:id"]})}
     home = api("PUT", f"site_pages/{pages['home']['o:id']}", data) if "home" in pages else api("POST", "site_pages", data)
 
-    # 메뉴: 자료 둘러보기 · 자료에게 묻기 · SPARQL 질의 (홈은 로고로 간다. 제보하기는 화면 오른쪽 아래 대화창)
+    # 측면 페이지 넷(홈의 食·呼·事·學 카드가 여기로 온다. 메뉴에는 넣지 않음)
+    d = aspect_data()
+    for value, hanja, key, desc in ASPECTS:
+        slug = f"aspect-{key}"
+        page = {"o:site": {"o:id": site["o:id"]}, "o:title": f"{value} {hanja}", "o:slug": slug, "o:is_public": True,
+                "o:block": [{"o:layout": "html", "o:data": {"html": aspect_html(value, hanja, key, desc, d)}}]}
+        made = api("PUT", f"site_pages/{pages[slug]['o:id']}", page) if slug in pages else api("POST", "site_pages", page)
+        print(f"aspect page {made['o:id']} → {S}/page/{slug}")
+
+    # 메뉴: 자료 둘러보기 · 자료에게 묻기 · SPARQL(연구자용) (홈은 로고로 간다. 제보하기는 홈의 제보 안내 칸)
     def page_nav(slug, label):
         return {"type": "page", "data": {"label": label, "id": pages[slug]["o:id"]}, "links": []} if slug in pages else None
     nav = [{"type": "browse", "data": {"label": "자료 둘러보기", "query": ""}, "links": []},
-           page_nav("ask", ""), page_nav("sparql", "SPARQL 질의")]
+           page_nav("ask", ""), page_nav("sparql", "SPARQL 질의 (연구자용)")]
     api("PATCH", f"sites/{site['o:id']}", {"o:navigation": [n for n in nav if n], "o:homepage": {"o:id": home["o:id"]}})
     print(f"home page {home['o:id']} → {S}")
 

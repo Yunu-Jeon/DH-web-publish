@@ -1,22 +1,42 @@
 <?php
-// 자료 둘러보기: 종류(리소스 템플릿)별 알약 필터 + 정적 사이트의 장면 카드 모양 목록
-$translate = $this->plugin('translate');
+// 자료 둘러보기: 종류(리소스 템플릿)별 구성을 도넛 그래프로 보여 주고(조각·범례가 곧 필터), 아래에 사진·문화권 색이 있는 카드 목록
 $escape = $this->plugin('escapeHtml');
+$escapeAttr = $this->plugin('escapeHtmlAttr');
 $this->htmlElement('body')->appendAttribute('class', 'item resource browse');
 $this->headTitle('자료 둘러보기');
 
 $filterLocale = (bool) $this->siteSetting('filter_locale_values');
 $valueLang = $filterLocale ? [$this->lang(), ''] : null;
-$query = $this->params()->fromQuery();
+$query = array_diff_key($this->params()->fromQuery(), ['sort_by_default' => 1, 'sort_order_default' => 1]);  // Omeka 가 붙이는 기본 정렬 표시는 링크에 싣지 않는다
 $itemSetShow = isset($itemSet);
 if ($itemSetShow) {
     $query['item_set_id'] = $itemSet->id();
 }
+$siteId = $this->currentSite()->id();
 $browseUrl = fn (array $q) => $this->url('site/resource', ['controller' => 'item', 'action' => 'browse'], ['query' => $q], true);
-$currentTemplate = (array) ($query['resource_template_id'] ?? []);
+$currentTemplate = array_map('strval', (array) ($query['resource_template_id'] ?? []));
 $templates = $this->api()->search('resource_templates', ['sort_by' => 'id'])->getContent();
-$total = $this->api()->search('items', ['site_id' => $this->currentSite()->id(), 'limit' => 0] + array_diff_key($query, ['page' => 1, 'per_page' => 1, 'sort_by' => 1, 'sort_order' => 1]))->getTotalResults();
+$filters = array_diff_key($query, ['page' => 1, 'per_page' => 1, 'sort_by' => 1, 'sort_order' => 1]);
+$countOf = fn (array $q) => $this->api()->search('items', ['site_id' => $siteId, 'limit' => 0] + $q)->getTotalResults();
+$total = $countOf($filters);
 $fulltext = $query['fulltext_search'] ?? '';
+
+// 종류별 색: 종류에 붙은 고정 순서(순위가 아니라 종류를 따른다. 필터로 조각 수가 바뀌어도 색은 그대로)
+$slot = ['자료' => 1, '생활 장면' => 2, '생활 대상' => 3, '어휘' => 4, '장소' => 5, '문화권' => 6, '출처' => 7];
+$help = ['자료' => '사진·문헌 그림', '생활 장면' => '문헌이 전하는 한 장면', '생활 대상' => '음식·사람·일처럼 가리키는 것',
+         '어휘' => '그 대상을 부른 말', '장소' => '나라·도시·동네', '문화권' => '고려인·재일조선인·하와이 한인', '출처' => '근거 문헌'];
+// 지금 걸린 조건(종류 제외) 안에서 종류마다 센 수
+$withoutType = array_diff_key($filters, ['resource_template_id' => 1]);
+$typeTotal = $currentTemplate ? $countOf($withoutType) : $total;
+$slices = [];
+foreach ($templates as $t) {
+    if (!isset($slot[$t->label()])) continue;   // 근거 주석·IIIF 미디어처럼 방문자가 고를 일이 없는 종류는 뺀다
+    $n = $countOf($withoutType + ['resource_template_id' => [$t->id()]]);
+    if ($n < 1) continue;
+    $slices[] = ['id' => (string) $t->id(), 'label' => $t->label(), 'n' => $n, 'slot' => $slot[$t->label()]];
+}
+$sliceSum = array_sum(array_column($slices, 'n'));
+
 // 제목: 지금 걸린 조건을 말로(검색어 · 아이템 세트 · 사진 · 종류 · 홈에서 온 속성 조건)
 $heading = '모든 자료';
 if ($fulltext !== '') {
@@ -33,10 +53,8 @@ if ($fulltext !== '') {
             $parts[] = '‘' . $text . '’';
         }
     }
-    if (count($currentTemplate) === 1) {
-        foreach ($templates as $t) {
-            if ((string) $t->id() === (string) reset($currentTemplate)) { $kind = $t->label(); }
-        }
+    foreach ($slices as $s) {
+        if ($currentTemplate === [$s['id']]) { $kind = $s['label']; }
     }
     if (!empty($query['has_media'])) {
         $kind = '사진';
@@ -45,6 +63,19 @@ if ($fulltext !== '') {
         $heading = trim(implode(' · ', $parts) . ' ' . ($kind ?? '자료'));
     }
 }
+
+// 쪽 나누기·정렬(우리말)
+$perPage = (int) ($this->siteSetting('pagination_per_page') ?: $this->setting('pagination_per_page', 25));
+$page = max(1, (int) ($query['page'] ?? 1));
+$pages = max(1, (int) ceil($total / max(1, $perPage)));
+$sortBy = $query['sort_by'] ?? 'created';   // 사이트 기본은 최근 추가순
+$sorts = [['created', 'desc', '최근 추가순'], ['title', 'asc', '가나다순']];
+
+$groupClass = ['고려인' => 'group-koryo', '재일조선인' => 'group-zainichi', '하와이 한인' => 'group-hawaii'];
+$base = array_diff_key($query, ['resource_template_id' => 1, 'page' => 1]);
+
+// 도넛: 원둘레를 조각 길이로 나눠 그린다(조각 사이 2px 틈)
+$r = 70; $circ = 2 * M_PI * $r; $offset = 0;
 ?>
 <header class="browse-head">
     <p class="eyebrow">자료 둘러보기</p>
@@ -52,18 +83,48 @@ if ($fulltext !== '') {
     <p class="browse-count"><?php echo sprintf('%d건', $total); ?></p>
 </header>
 
-<nav class="pill-row type-filter" aria-label="종류">
-    <?php $base = array_diff_key($query, ['resource_template_id' => 1, 'page' => 1]); ?>
-    <a class="pill" href="<?php echo $escape($browseUrl($base)); ?>"<?php echo $currentTemplate ? '' : ' aria-current="true"'; ?>>전체</a>
-    <?php foreach ($templates as $t):
-        if ($t->itemCount() < 1) continue; // 아이템이 없는 템플릿(근거 주석, 자료)은 뺀다 ?>
-    <a class="pill" href="<?php echo $escape($browseUrl($base + ['resource_template_id' => [$t->id()]])); ?>"<?php echo in_array((string) $t->id(), array_map('strval', $currentTemplate)) ? ' aria-current="true"' : ''; ?>><?php echo $escape($t->label()); ?> <span class="count"><?php echo $t->itemCount(); ?></span></a>
-    <?php endforeach; ?>
-</nav>
+<?php if ($slices): ?>
+<section class="type-overview" aria-label="종류별 구성">
+    <div class="donut-wrap">
+        <svg class="donut" viewBox="0 0 180 180" role="img" aria-label="<?php echo $escapeAttr('종류별 구성: ' . implode(', ', array_map(fn ($s) => $s['label'] . ' ' . $s['n'] . '건', $slices))); ?>">
+            <circle class="donut-track" cx="90" cy="90" r="<?php echo $r; ?>"/>
+            <?php foreach ($slices as $s):
+                $len = $circ * $s['n'] / $sliceSum;
+                $draw = max(0.5, $len - (count($slices) > 1 ? 2 : 0));
+                $on = !$currentTemplate || in_array($s['id'], $currentTemplate, true); ?>
+            <a href="<?php echo $escape($browseUrl($base + ['resource_template_id' => [$s['id']]])); ?>" class="donut-slice t<?php echo $s['slot']; ?><?php echo $on ? '' : ' is-dim'; ?>">
+                <title><?php echo $escape(sprintf('%s %d건 (%d%%)', $s['label'], $s['n'], round(100 * $s['n'] / $sliceSum))); ?></title>
+                <circle cx="90" cy="90" r="<?php echo $r; ?>" stroke-dasharray="<?php echo round($draw, 2) . ' ' . round($circ - $draw, 2); ?>" stroke-dashoffset="<?php echo round(-$offset, 2); ?>"/>
+            </a>
+            <?php $offset += $len; endforeach; ?>
+        </svg>
+        <p class="donut-center"><b><?php echo $typeTotal; ?></b><span>건</span></p>
+    </div>
+    <div class="type-legend">
+        <p class="type-legend-head">종류를 눌러 좁혀 보세요<?php if ($currentTemplate): ?> · <a href="<?php echo $escape($browseUrl($base)); ?>">모든 종류 보기</a><?php endif; ?></p>
+        <ul>
+        <?php foreach ($slices as $s):
+            $current = in_array($s['id'], $currentTemplate, true); ?>
+            <li><a class="legend-row t<?php echo $s['slot']; ?>" href="<?php echo $escape($browseUrl($base + ['resource_template_id' => [$s['id']]])); ?>"<?php echo $current ? ' aria-current="true"' : ''; ?>>
+                <span class="swatch" aria-hidden="true"></span>
+                <span class="legend-label"><strong><?php echo $escape($s['label']); ?></strong><small><?php echo $escape($help[$s['label']]); ?></small></span>
+                <span class="legend-n"><?php echo $s['n']; ?><small><?php echo round(100 * $s['n'] / $sliceSum); ?>%</small></span>
+            </a></li>
+        <?php endforeach; ?>
+        </ul>
+    </div>
+</section>
+<?php endif; ?>
 
 <div class="browse-controls">
-    <?php echo $this->browse()->renderSortSelector('items'); ?>
-    <?php echo $this->pagination(); ?>
+    <nav class="sort-links" aria-label="정렬">
+        <span>정렬</span>
+        <?php foreach ($sorts as [$by, $order, $label]):
+            $q = array_diff_key($query, ['sort_by' => 1, 'sort_order' => 1, 'page' => 1]) + ['sort_by' => $by, 'sort_order' => $order]; ?>
+        <a class="pill" href="<?php echo $escape($browseUrl($q)); ?>"<?php echo $sortBy === $by ? ' aria-current="true"' : ''; ?>><?php echo $label; ?></a>
+        <?php endforeach; ?>
+    </nav>
+    <?php if ($pages > 1): ?><p class="page-note"><?php echo "{$page} / {$pages}쪽"; ?></p><?php endif; ?>
 </div>
 
 <?php $this->trigger('view.browse.before'); ?>
@@ -73,16 +134,31 @@ if ($fulltext !== '') {
 <ul class="card-grid resource-cards">
 <?php foreach ($items as $item):
     $t = $item->resourceTemplate();
-    $heading = $item->displayTitle(null, $valueLang);
+    $label = $t ? $t->label() : '자료';
+    $title = $item->displayTitle(null, $valueLang);
     $body = $item->displayDescription(null, $valueLang);
+    $group = null;
+    foreach ($item->value('dcterms:spatial', ['all' => true]) as $v) {
+        $res = $v->valueResource();
+        if ($res && isset($groupClass[$res->displayTitle()])) { $group = $res->displayTitle(); break; }
+    }
+    $media = $item->primaryMedia();
+    $thumb = $media && $media->hasThumbnails() ? $media->thumbnailUrl('medium') : null;
 ?>
-    <li class="scene-card">
-        <p class="card-meta"><?php echo $escape($t ? $t->label() : '자료'); ?></p>
-        <h2 class="card-title"><?php echo $item->link($heading); ?></h2>
+    <li class="scene-card<?php echo $group ? ' ' . $groupClass[$group] : ''; ?><?php echo $thumb ? ' has-thumb' : ''; ?>">
+        <?php if ($thumb): ?><a class="card-thumb" href="<?php echo $escape($item->url()); ?>" tabindex="-1" aria-hidden="true"><img src="<?php echo $escape($thumb); ?>" alt="" loading="lazy"></a><?php endif; ?>
+        <p class="card-meta"><span class="type-tag t<?php echo $slot[$label] ?? 0; ?>"><?php echo $escape($label); ?></span><?php if ($group): ?><span class="group-tag"><?php echo $escape($group); ?></span><?php endif; ?></p>
+        <h2 class="card-title"><?php echo $item->link($title); ?></h2>
         <?php if ($body): ?><p class="card-text clamp"><?php echo $escape($body); ?></p><?php endif; ?>
     </li>
 <?php endforeach; ?>
 </ul>
 <?php endif; ?>
 <?php $this->trigger('view.browse.after'); ?>
-<?php echo $this->pagination(); ?>
+<?php if ($pages > 1): ?>
+<nav class="pager" aria-label="쪽">
+    <?php if ($page > 1): ?><a class="btn" href="<?php echo $escape($browseUrl(['page' => $page - 1] + $query)); ?>">← 앞 쪽</a><?php endif; ?>
+    <span><?php echo "{$page} / {$pages}쪽"; ?></span>
+    <?php if ($page < $pages): ?><a class="btn" href="<?php echo $escape($browseUrl(['page' => $page + 1] + $query)); ?>">다음 쪽 →</a><?php endif; ?>
+</nav>
+<?php endif; ?>

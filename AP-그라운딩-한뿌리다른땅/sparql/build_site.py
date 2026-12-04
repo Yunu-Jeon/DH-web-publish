@@ -61,8 +61,10 @@ def intro_html():
              (count_items("장소"), "장소"), (count_items("문화권"), "문화권"), (count_items("출처"), "출처 문헌"),
              (count_evidence(), "값마다 단 근거")]
     return "\n".join([
-        '<p class="eyebrow">데이터와 방법 · 연구자용 검색</p>',
+        '<p class="eyebrow">데이터와 방법 <span class="badge-research">연구자용</span></p>',
         "<h1>아카이브를 질의로 직접 찾기</h1>",
+        '<p class="research-note">이 화면은 데이터를 직접 다루려는 연구자를 위한 곳입니다. '
+        '자료를 둘러보려면 <a href="/s/hanppuri/item">자료 둘러보기</a>나 홈의 <a href="/s/hanppuri">생활문화의 네 측면</a>에서 시작하세요.</p>',
         '<p class="lead">이 아카이브의 모든 자료는 서로 이어진 데이터(지식그래프)로도 공개되어 있습니다. '
         "질의 언어 SPARQL 로 ‘하와이 한인의 먹는 것 장면’, ‘해석이 들어간 값과 그 근거’처럼 원하는 조건을 걸어 찾을 수 있습니다. "
         "SPARQL 을 몰라도 아래 예제를 누르면 질의와 결과가 함께 나옵니다.</p>",
