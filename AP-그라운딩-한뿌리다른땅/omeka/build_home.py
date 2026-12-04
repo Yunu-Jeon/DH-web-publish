@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
 """Omeka 사이트 「한 뿌리, 다른 땅」의 홈 페이지를 만든다(있으면 고친다).
-소개·기획 의도 → 생활문화의 네 측면(설명) → 큰 사진 + 세 문화권(썸네일) → 사진 띠 → 제보 안내 → 더 깊이 보기.
+어두운 전시실 첫 화면(큰 제목 + 휘어진 사진 전시, 새로 고칠 때마다 가운데 사진이 바뀜) → 소개·기획 의도 → 네 측면 → 세 문화권 → 제보 안내.
 측면 페이지 넷(aspect-eat·call·work·learn)도 만든다: 그 측면의 생활 장면을 문화권별로 설명·사진·말·각주까지.
-숫자는 실행할 때 Omeka API 에서 센다. 홈으로 지정하고, 메뉴는 자료 둘러보기 · 자료에게 묻기 · SPARQL 질의(연구자용) 순서.
-제보하기 단추는 테마의 assistant.js 가 대화형 제보 창으로 연다.
+숫자는 실행할 때 Omeka API 에서 센다. 홈으로 지정하고, Omeka 메뉴는 비운다(메뉴는 테마 헤더에 고정, SPARQL 은 테마 푸터).
+제보하기 단추는 제보 양식 페이지(/page/contribute)로 간다.
 사용: py build_home.py <키 JSON>
 """
 import sys, re, json, html, urllib.request, urllib.parse
@@ -54,12 +54,11 @@ ASPECTS = [("먹는 것", "食", "eat", "밥상과 김치, 잔칫상. 낯선 땅
            ("부르는 것", "呼", "call", "같은 것을 땅마다 다르게 부른 말과 스스로를 부르는 이름"),
            ("일하는 것", "事", "work", "농사와 장사, 노동. 정착을 가능하게 한 생업"),
            ("배우는 것", "學", "learn", "한글학교와 민족학교. 말과 글을 이어 가려는 배움")]
-HERO = "record:commons-tashkent-korean-food-market-2009"          # 첫 화면의 큰 사진
 # 문화권 목록의 썸네일(사진 식별자, IIIF 영역 x,y,w,h — 없으면 사진 전체)
 GROUPS = [("group:koryo", "group-koryo", "record:commons-chirchik-rice-field-1937", None),
           ("group:zainichi", "group-zainichi", "record:commons-tsuruhashi-kimchi-shop-2008", None),
           ("group:hawaii", "group-hawaii", "record:ia-the-friend-1914-12-p271", "1896,744,861,569")]  # 『The Friend』의 한국 장면만
-# 사진 띠의 앞쪽 순서(나머지 공개 사진은 그 뒤에)
+# 첫 화면 사진 전시의 기본 순서(스크립트가 없을 때. 나머지 공개 사진은 그 뒤에)
 PHOTO_FIRST = ["record:commons-chirchik-rice-field-1937", "record:commons-osaka-koreatown-kimchi-shop-2022",
                "record:ia-the-friend-1914-12-p271", "record:commons-tsuruhashi-kimchi-shop-2008",
                "record:commons-hanshin-education-1948", "record:commons-kuksi-2019"]
@@ -113,97 +112,77 @@ def home_html():
     t = templates()
     sources = count({"resource_template_id": [t["출처"]["o:id"]]})
     photos = public_photos()
-    hero = item_by_ident(HERO)
 
-    # ⓪ 소개·기획 의도(정적 사이트 홈과 같은 글. 지도 대신 '세 문화권', '자료 정보와 출처' 대신 '출처'로 고침)
+    # ⓪ 첫 화면: 어두운 전시실. 가운데 큰 제목과 한 줄 소개, 그 아래 휘어진 벽에 건 사진들.
+    #    사진 순서는 테마의 home.js 가 불러올 때마다 섞어서, 가운데(대표) 사진이 새로 고칠 때마다 바뀐다.
+    out = ['<div class="exhibit">',
+           '<h2 class="exhibit-title">같기도 하고,<br>아니 같기도 하고</h2>',
+           '<p class="exhibit-lead">고려인·재일조선인·하와이 한인. 한 뿌리에서 흩어져 다른 땅에 자리 잡은 사람들이 '
+           '무엇을 먹고, 어떻게 부르고, 일하고, 배웠는지를 문헌 근거와 함께 모았습니다.</p>',
+           '<ul class="exhibit-gallery">']
+    for p in photos:
+        meta = " · ".join(x for x in (group_name(p), val(p, "dcterms:date")[:4]) if x)
+        out.append(f'<li><a class="exhibit-card" href="{S}/item/{p["o:id"]}">'
+                   f'<img src="{esc(image_url(p, 800))}" alt="{esc(p["o:title"])}" loading="lazy">'
+                   f'<span class="exhibit-cap"><span class="exhibit-cap-title">{esc(p["o:title"])}</span>'
+                   f'<span class="exhibit-cap-meta">{esc(meta)}</span>'
+                   f'<span class="exhibit-cap-credit">{esc(val(p, "dcterms:rightsHolder"))}</span></span></a></li>')
+    out.append('</ul></div>')
+
+    # ① 소개·기획 의도
     q_refs = {"resource_template_id": [t["출처"]["o:id"]]}
-    out = ['<div class="home-intro">',
-           '<p class="intro-eyebrow">한 뿌리, 다른 땅 · One Root, Other Soils</p>',
-           '<h2 class="intro-title">같기도 하고, 아니 같기도 하고</h2>',
-           '<div class="intro-cols">',
-           '<div><h3>소개</h3><p>이 아카이브는 고려인·재일조선인·하와이 한인 세 문화권의 생활문화를 식(食) 먹는 것, 호(呼) 부르는 것, '
-           '사(事) 일하는 것, 학(學) 배우는 것 네 측면과, 그것을 부르던 말로 보여 드립니다.</p></div>',
-           '<div><h3>기획 의도</h3><p>한 뿌리에서 흩어진 사람들이 다른 땅에서 무엇을 먹고, 어떻게 부르고, 어떻게 일하고 배웠는지를 '
-           '문헌에 근거한 생활 장면과 어휘로 모읍니다. 말(어휘)과 그 말이 가리키는 대상(생활 대상)을 따로 기술해, '
-           '같은 대상을 문화권마다 다르게 부르는 모습을 나란히 볼 수 있게 했습니다. 아래 ‘세 문화권’에서 문화권을 고르면 '
-           '그 문화권의 자료로 이어집니다. 각 자료의 근거 문헌과 쪽수는 자료 화면 아래 ‘출처’에 있습니다.</p>'
-           f'<p class="intro-more"><a href="{esc(browse(q_refs))}">참고문헌 {sources}편 보기 →</a></p></div>',
-           '</div></div>']
+    out += ['<div class="home-section home-intro">',
+            '<h2>이 아카이브에 대하여</h2>',
+            '<div class="intro-cols">',
+            '<div><h3>소개</h3><p>이 아카이브는 고려인·재일조선인·하와이 한인 세 문화권의 생활문화를 식(食) 먹는 것, 호(呼) 부르는 것, '
+            '사(事) 일하는 것, 학(學) 배우는 것 네 측면과, 그것을 부르던 말로 보여 드립니다.</p></div>',
+            '<div><h3>기획 의도</h3><p>한 뿌리에서 흩어진 사람들이 다른 땅에서 무엇을 먹고, 어떻게 부르고, 어떻게 일하고 배웠는지를 '
+            '문헌에 근거한 생활 장면과 어휘로 모읍니다. 말(어휘)과 그 말이 가리키는 대상(생활 대상)을 따로 기술해, '
+            '같은 대상을 문화권마다 다르게 부르는 모습을 나란히 볼 수 있게 했습니다. 각 자료의 근거 문헌과 쪽수는 자료 화면 아래 ‘출처’에 있습니다.</p>'
+            f'<p class="intro-more"><a href="{esc(browse(q_refs))}">참고문헌 {sources}편</a></p></div>',
+            '</div></div>']
 
-    # ① 생활문화의 네 측면: 아카이브를 나누는 네 갈래와 짧은 설명(소개 글이 바로 위에 있어 따로 머리말은 두지 않음)
-    out += ['<div class="home-section home-aspects"><div class="section-title"><h2>생활문화의 네 측면</h2></div>'
+    # ② 생활문화의 네 측면
+    out += ['<div class="home-section home-aspects"><div class="section-title"><h2>생활문화의 네 측면</h2>'
+            f'<p><a href="{S}/item">모든 자료 보기</a></p></div>'
             '<ul class="aspect-grid">']
     for value, hanja, key, desc in ASPECTS:
         q = {"property[0][property]": ASPECT, "property[0][type]": "eq", "property[0][text]": value}
-        out.append(f'<li><a class="aspect-card aspect-{key}" href="{S}/page/aspect-{key}"><span class="hanja">{hanja}</span>'
+        out.append(f'<li><a class="aspect-card aspect-{key}" href="{S}/page/aspect-{key}"><span class="hanja notranslate">{hanja}</span>'
                    f'<span class="aspect-name">{esc(value)}</span><span class="aspect-desc">{esc(desc)}</span>'
                    f'<span class="aspect-count">{count(q)}건</span></a></li>')
-    out.append("</ul></div>")
+    out.append('</ul></div>')
 
-    # ② 큰 사진(아래 유리 캡션) + 오른쪽에 문화권 목록(썸네일)
-    out += ['<div class="home-stage">',
-           '<div class="hero-visual">',
-           f'<img class="hero-img" src="{esc(image_url(hero, 1600))}" alt="{esc(hero["o:title"])}">',
-           f'<a class="hero-caption glass" href="{S}/item/{hero["o:id"]}">'
-           f'<span class="hero-caption-title">{esc(hero["o:title"])}</span>'
-           f'<span class="hero-caption-meta">{esc(group_name(hero))} · {esc(val(hero, "dcterms:date")[:4])} · {esc(val(hero, "dcterms:rightsHolder"))}</span>'
-           '<span class="hero-caption-go">사진 보기 →</span></a>',
-           '</div>',
-           '<div class="group-panel">',
-           '<div class="group-panel-head"><h2>세 문화권</h2><span>사람들의 이동과 정착</span></div>',
-           '<ul class="group-list">']
+    # ③ 세 문화권: 사진 한 장 + 이름 + 한 줄 설명 + 자료 수(누르면 그 문화권의 자료)
+    out += ['<div class="home-section home-groups"><div class="section-title"><h2>세 문화권</h2>'
+            '<p>사람들의 이동과 정착</p></div><ul class="group-grid">']
     for ident, cls, photo_ident, region in GROUPS:
         g = item_by_ident(ident)
         p = item_by_ident(photo_ident)
         q = {"property[0][property]": SP, "property[0][type]": "res", "property[0][text]": g["o:id"]}
         desc = first_sentence((g.get("dcterms:description") or [{}])[0].get("@value", ""))
-        out.append(f'<li class="{cls}"><a class="group-row" href="{esc(browse(q))}">'
-                   f'<img src="{esc(image_url(p, 400, region))}" alt="" loading="lazy">'
-                   f'<span class="group-row-text"><strong>{esc(g["o:title"])}</strong>'
-                   f'<span class="group-row-desc">{esc(desc)}</span>'
-                   f'<span class="group-row-count">자료 {count(q)}건</span></span>'
-                   '<span class="group-row-go" aria-hidden="true">→</span></a></li>')
-    out.append('</ul></div></div>')
+        out.append(f'<li class="{cls}"><a class="group-card" href="{esc(browse(q))}">'
+                   f'<img src="{esc(image_url(p, 800, region))}" alt="" loading="lazy">'
+                   f'<strong>{esc(g["o:title"])}</strong>'
+                   f'<span class="group-card-desc">{esc(desc)}</span>'
+                   f'<span class="group-card-count">자료 {count(q)}건</span></a></li>')
+    out.append('</ul></div>')
 
-    # ③ 사진 띠: 세로로 긴 사진 카드(유리 캡션). 버튼·쪽수는 테마의 home.js 가 붙인다
-    out.append('<div class="home-section"><div class="section-title"><h2>사진으로 보기</h2>'
-               f'<p>누르면 Mirador 로 크게 보고 사진 속 개체 설명을 볼 수 있습니다 · <a href="{S}/item?has_media=1">사진 모두 보기 →</a></p></div>'
-               '<div class="photo-rail-wrap"><ul class="photo-rail">')
-    for p in photos:
-        meta = " · ".join(x for x in (group_name(p), val(p, "dcterms:date")[:4]) if x)
-        out.append(f'<li><a class="rail-card" href="{S}/item/{p["o:id"]}">'
-                   f'<img src="{esc(image_url(p, 800))}" alt="" loading="lazy">'
-                   f'<span class="rail-caption glass"><span class="rail-title">{esc(p["o:title"])}</span>'
-                   f'<span class="rail-meta">{esc(meta)}</span>'
-                   f'<span class="rail-credit">{esc(val(p, "dcterms:rightsHolder"))}</span></span></a></li>')
-    out.append('</ul></div></div>')
-
-    # ④ 제보 안내: 무엇을 모으고 어떻게 공개되는지 + 큰 제보하기 단추(테마의 assistant.js 가 대화형 제보 창으로 연다)
+    # ④ 제보 안내: 무엇을 모으고 어떻게 공개되는지 + 제보하기 단추(제보 양식 페이지로)
     out.append('<div class="home-section home-contribute"><div class="contribute-intro">'
                '<p class="contribute-eyebrow">이용자 제보</p>'
                '<h2>우리 집에서는 이렇게 불렀어요</h2>'
                '<p>할머니가 부르던 음식 이름, 집안에서 쓰던 호칭처럼 문헌에 잘 남지 않은 말을 모읍니다. '
                '같은 김치도 땅마다 ‘짐치’, ‘기무치’, ‘Kim Chee’로 불렸듯, 여러분이 기억하는 이름이 이 아카이브의 빈칸을 채웁니다.</p>'
-               f'<p class="contribute-actions"><a class="contribute-open" href="{S}/page/contribute">제보하기</a>'
-               f'<a class="contribute-form-link" href="{S}/page/contribute">양식으로 한 번에 쓰기 →</a></p></div>'
+               f'<p class="contribute-actions"><a class="contribute-button" href="{S}/page/contribute">제보하기</a></p></div>'
                '<ol class="contribute-steps">'
-               '<li><strong>알려 주기</strong><span>말·호칭과 뜻, 어느 문화권에서 썼는지를 적습니다. 쓰던 곳과 때, 기억은 적고 싶은 만큼만. 대화하듯 한 단계씩 물어봅니다.</span></li>'
+               '<li><strong>알려 주기</strong><span>말·호칭과 뜻, 어느 문화권에서 썼는지를 양식에 적습니다. 쓰던 곳과 때, 기억은 적고 싶은 만큼만.</span></li>'
                '<li><strong>검수</strong><span>보내 주신 내용은 바로 보이지 않습니다. 관리자가 읽고 개인정보가 없는지 확인합니다.</span></li>'
                '<li><strong>공개</strong><span>‘이용자 제보’ 표시를 달아 공개합니다. 문헌 근거가 있는 자료와는 구분해서 보여 줍니다.</span></li>'
                '</ol>'
-               '<p class="contribute-privacy">이름은 적지 않아도 되고 연락처는 받지 않습니다. 다른 사람의 실명이나 연락처는 적지 말아 주세요.</p>'
+               '<p class="contribute-privacy">개인정보는 받지 않습니다. 본인이나 다른 사람을 알아볼 수 있는 내용은 적지 말아 주세요.</p>'
                '</div>')
 
-    # 더 깊이 보기(온톨로지 정의서는 푸터에 있다)
-    out.append('<div class="home-section"><div class="section-title"><h2>더 깊이 보기</h2><p>데이터를 직접 다뤄 보기</p></div>'
-               '<ul class="path-grid">'
-               f'<li><a class="path-card" href="{S}/page/ask"><strong>자료에게 묻기</strong>'
-               '<span>우리말로 물으면 지식그래프에서 찾아 답합니다.</span></a></li>'
-               f'<li><a class="path-card" href="{S}/page/sparql"><strong>SPARQL 질의 <span class="badge-research">연구자용</span></strong>'
-               '<span>예제 질의 12개로 그라운딩 결과와 값 단위 근거를 검색합니다. SPARQL 을 아는 분을 위한 화면입니다.</span></a></li>'
-               '<li><a class="path-card" href="https://yunu-jeon.github.io/DH-Korean-Diaspora/"><strong>정적 아카이브</strong>'
-               '<span>지도와 전시 서사로 보는 원래 사이트.</span></a></li>'
-               "</ul></div>")
     return "\n".join(out)
 
 
@@ -230,14 +209,14 @@ def aspect_html(value, hanja, key, desc, d):
     concepts = [c for c in d["concepts"] if value in [v.get("@value") for v in c.get("dia:aspect", [])]]
     concept_ids = {c["o:id"] for c in concepts}
     words = [w for w in d["words"] if set(res_ids(w, "dia:denotes")) & concept_ids]
-    out = [f'<div class="aspect-head aspect-{key}"><span class="hanja">{hanja}</span><div>'
+    out = [f'<div class="aspect-head aspect-{key}"><span class="hanja notranslate">{hanja}</span><div>'
            '<p class="aspect-eyebrow">생활문화의 네 측면</p>'
            f'<h2>{esc(value)}</h2><p class="aspect-lead">{esc(desc)}</p>'
            f'<p class="aspect-stats">생활 장면 {len(scenes)} · 생활 대상 {len(concepts)} · 어휘 {len(words)}</p></div></div>',
            '<ul class="aspect-switch">']
     for v2, h2, k2, _ in ASPECTS:
         cls = ' class="is-current"' if k2 == key else ""
-        out.append(f'<li><a{cls} href="{S}/page/aspect-{k2}"><span>{h2}</span> {esc(v2)}</a></li>')
+        out.append(f'<li><a{cls} href="{S}/page/aspect-{k2}"><span class="notranslate">{h2}</span> {esc(v2)}</a></li>')
     out.append("</ul>")
 
     for gname, gcls in GROUP_ORDER:
@@ -295,7 +274,10 @@ def scene_html(s, gname, d):
         ws = [w["o:title"] for w in d["words"] if v["value_resource_id"] in res_ids(w, "dia:denotes") and group_name(w) == gname]
         said = f'<span class="scene-words">{esc(" · ".join(ws))}</span>' if ws else ""
         terms.append(f'<li><a href="{S}/item/{v["value_resource_id"]}">{esc(v["display_title"])}</a>{said}</li>')
-    photos = [p for p in d["photos"] if set(res_ids(p, "dcterms:subject")) & set(subjects) and group_name(p) == gname][:3]
+    # 이 장면에 이어 둔 사진(dcterms:relation)을 먼저, 그다음 같은 문화권에서 같은 생활 대상을 찍은 사진
+    linked = [p for p in d["photos"] if s["o:id"] in res_ids(p, "dcterms:relation")]
+    same = [p for p in d["photos"] if p not in linked and set(res_ids(p, "dcterms:subject")) & set(subjects) and group_name(p) == gname]
+    photos = (linked + same)[:3]
 
     fn = []
     for key, n in notes.items():
@@ -350,12 +332,8 @@ def main():
         made = api("PUT", f"site_pages/{pages[slug]['o:id']}", page) if slug in pages else api("POST", "site_pages", page)
         print(f"aspect page {made['o:id']} → {S}/page/{slug}")
 
-    # 메뉴: 자료 둘러보기 · 자료에게 묻기 · SPARQL(연구자용) (홈은 로고로 간다. 제보하기는 홈의 제보 안내 칸)
-    def page_nav(slug, label):
-        return {"type": "page", "data": {"label": label, "id": pages[slug]["o:id"]}, "links": []} if slug in pages else None
-    nav = [{"type": "browse", "data": {"label": "자료 둘러보기", "query": ""}, "links": []},
-           page_nav("ask", ""), page_nav("sparql", "SPARQL 질의 (연구자용)")]
-    api("PATCH", f"sites/{site['o:id']}", {"o:navigation": [n for n in nav if n], "o:homepage": {"o:id": home["o:id"]}})
+    # Omeka 메뉴는 비운다(메뉴는 테마 헤더에 고정. SPARQL 은 테마 푸터, 자료에게 묻기는 오른쪽 아래 단추)
+    api("PATCH", f"sites/{site['o:id']}", {"o:navigation": [], "o:homepage": {"o:id": home["o:id"]}})
     print(f"home page {home['o:id']} → {S}")
 
 

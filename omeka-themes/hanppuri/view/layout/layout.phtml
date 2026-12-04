@@ -16,12 +16,30 @@ $this->headScript()->prependFile($this->assetUrl('js/global.js', 'Omeka'));
 $this->headScript()->prependFile($this->assetUrl('vendor/jquery/jquery.min.js', 'Omeka'));
 // 자료에게 묻기: <div class="ask-app"> 가 있는 페이지에서만 동작(다른 페이지에서는 바로 끝남)
 $this->headScript()->appendFile($this->assetUrl('js/ask.js'), 'text/javascript', ['defer' => 'defer']);
-$this->headScript()->appendFile($this->assetUrl('js/home.js'), 'text/javascript', ['defer' => 'defer']);  // 홈 사진 띠 단추(없는 페이지에서는 아무것도 안 함)
-$this->headScript()->appendFile($this->assetUrl('js/assistant.js'), 'text/javascript', ['defer' => 'defer']);  // 오른쪽 아래 아카이브 챗봇(준비 중)과 홈 '제보하기' 단추가 여는 대화형 제보 창
+$this->headScript()->appendFile($this->assetUrl('js/home.js'), 'text/javascript', ['defer' => 'defer']);  // 홈 첫 화면의 휘어진 사진 전시(없는 페이지에서는 아무것도 안 함)
+$this->headScript()->appendFile($this->assetUrl('js/assistant.js'), 'text/javascript', ['defer' => 'defer']);  // 오른쪽 아래 자료에게 묻기·AI 챗봇(준비 중)
+$this->headScript()->appendFile($this->assetUrl('js/header.js'), 'text/javascript', ['defer' => 'defer']);  // 메뉴·검색 펼치기, 다크 모드 단추, 언어 선택(Google 번역)
 $this->jsTranslate();
 $this->trigger('view.layout');
 $userBar = $this->userBar();
 $archiveUrl = 'https://yunu-jeon.github.io/DH-Korean-Diaspora/';
+// 지금 위치: 메뉴의 현재 항목과 '홈 › …' 위치 표시에 쓴다
+$siteUrl = $site->url();
+$browseUrl = $this->url('site/resource', ['controller' => 'item', 'action' => 'browse'], true);
+$pageSlug = $this->params()->fromRoute('page-slug');
+$controller = $this->params()->fromRoute('__CONTROLLER__');
+$action = $this->params()->fromRoute('action');
+$hasMedia = (bool) $this->params()->fromQuery('has_media');
+$isHome = $pageSlug === 'home';
+$here = $isHome ? 'home' : (str_starts_with((string) $pageSlug, 'aspect-') ? 'aspect' : ($controller === 'item' && $action === 'browse' ? ($hasMedia ? 'photo' : 'browse') : ''));
+$nav = [['home', '홈', $siteUrl], ['browse', '모든 자료', $browseUrl], ['aspect', '네 측면', $siteUrl . '/page/aspect-eat'], ['photo', '사진', $browseUrl . '?has_media=1']];
+// 위치 표시(홈이 아닌 페이지): 홈 › 페이지 제목. 자료 보기 화면은 show.phtml 이 자기 위치 표시를 단다
+$crumb = null;
+if ($pageSlug && !$isHome) {
+    try { $crumb = $this->api()->read('site_pages', ['site' => $site->id(), 'slug' => $pageSlug])->getContent()->title(); } catch (\Exception $e) {}
+} elseif ($controller === 'item' && $action === 'browse') {
+    $crumb = $hasMedia ? '사진' : '모든 자료';
+}
 ?>
 <?php echo $this->doctype(); ?>
 <?php echo $this->htmlElement('html'); ?>
@@ -32,6 +50,8 @@ $archiveUrl = 'https://yunu-jeon.github.io/DH-Korean-Diaspora/';
         <?php echo $this->headLink(); ?>
         <?php echo $this->headStyle(); ?>
         <?php echo $this->headScript(); ?>
+        <!-- 저장해 둔 밝기(다크/라이트)를 그리기 전에 적용해 깜빡임을 막는다 -->
+        <script>try { var t = localStorage.getItem('hanppuri-theme'); if (t) document.documentElement.setAttribute('data-theme', t); } catch (e) {}</script>
     </head>
 
     <?php echo $this->htmlElement('body'); ?>
@@ -39,28 +59,49 @@ $archiveUrl = 'https://yunu-jeon.github.io/DH-Korean-Diaspora/';
         <a class="skip-link" href="#content">본문 바로가기</a>
         <?php echo $userBar; ?>
 
-        <!-- 헤더: 로고와 제목(홈으로), 메뉴, 긴 검색창 -->
+        <!-- 헤더: 화면 위에 떠 있는 알약 모양 메뉴(제목=홈 · 메뉴 · 검색 · 언어 · 다크 모드 · 제보하기) -->
         <header class="site-header">
-            <div class="header-inner">
-                <a class="brand" href="<?php echo $escape($site->url()); ?>" aria-label="<?php echo $escape($siteTitle); ?> — 홈">
-                    <svg class="logo" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
-                        <g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M16 26 V17"/><path d="M16 17 C16 13 11 12 7.5 8.5"/><path d="M16 17 V6.5"/><path d="M16 17 C16 13 21 12 24.5 8.5"/></g>
-                        <circle cx="16" cy="26" r="2.8" fill="var(--accent)"/><circle cx="7.5" cy="8.5" r="2" fill="currentColor"/><circle cx="16" cy="6.5" r="2" fill="currentColor"/><circle cx="24.5" cy="8.5" r="2" fill="currentColor"/>
-                    </svg>
-                    <span><?php echo $escape($siteTitle); ?></span>
-                </a>
-                <nav class="main-nav" aria-label="사이트 메뉴">
-                    <?php echo $site->publicNav()->menu()->renderMenu(null, ['maxDepth' => 0]); ?>
-                </nav>
-                <!-- 검색창: 아이템 전문 검색(이표기 포함) -->
-                <form class="search-form" role="search" action="<?php echo $escape($this->url('site/resource', ['controller' => 'item', 'action' => 'browse'], true)); ?>" method="get">
-                    <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></g></svg>
-                    <label class="sr-only" for="site-q">아카이브 검색(어휘·음식·장면, 이표기 포함)</label>
-                    <input id="site-q" name="fulltext_search" type="search" placeholder="말·음식·장면 검색 (예: Kim Chee, 김치)" autocomplete="off" value="<?php echo $escape($this->params()->fromQuery('fulltext_search', '')); ?>">
-                    <button type="submit">검색</button>
-                </form>
-            </div>
+            <nav class="nav-pill" aria-label="사이트 메뉴">
+                <a class="brand" href="<?php echo $escape($siteUrl); ?>" translate="no"><?php echo $escape($siteTitle); ?></a>
+                <ul class="nav-links">
+                    <?php foreach ($nav as [$key, $label, $url]): ?>
+                    <li><a href="<?php echo $escape($url); ?>"<?php echo $here === $key ? ' aria-current="page"' : ''; ?>><?php echo $label; ?></a></li>
+                    <?php endforeach; ?>
+                    <li class="only-narrow"><a href="<?php echo $escape($siteUrl . '/page/contribute'); ?>">제보하기</a></li>
+                </ul>
+                <div class="header-tools">
+                    <button type="button" class="nav-icon search-toggle" aria-expanded="false" aria-controls="site-search" aria-label="검색" title="검색">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></g></svg>
+                    </button>
+                    <label class="sr-only" for="site-lang">언어 선택</label>
+                    <select id="site-lang" class="lang-select" translate="no" title="언어 선택 (Google 자동 번역)">
+                        <option value="ko">KO</option>
+                        <option value="en">EN</option>
+                        <option value="ja">JA</option>
+                        <option value="ru">RU</option>
+                    </select>
+                    <button type="button" class="nav-icon theme-toggle" aria-label="다크 모드 켜기" title="다크 모드">
+                        <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>
+                        <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></g></svg>
+                    </button>
+                    <a class="nav-cta" href="<?php echo $escape($siteUrl . '/page/contribute'); ?>"<?php echo $pageSlug === 'contribute' ? ' aria-current="page"' : ''; ?>>제보하기</a>
+                    <button type="button" class="nav-icon menu-toggle" aria-expanded="false" aria-label="메뉴 열기" title="메뉴">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                    </button>
+                </div>
+            </nav>
+            <!-- 검색창(돋보기 단추로 펼침): 아이템 전문 검색(이표기 포함) -->
+            <form id="site-search" class="search-form" role="search" action="<?php echo $escape($browseUrl); ?>" method="get">
+                <label class="sr-only" for="site-q">아카이브 검색(어휘·음식·장면, 이표기 포함)</label>
+                <input id="site-q" name="fulltext_search" type="search" placeholder="말·음식·장면 검색 (예: Kim Chee, 김치)" autocomplete="off" value="<?php echo $escape($this->params()->fromQuery('fulltext_search', '')); ?>">
+                <button type="submit">검색</button>
+            </form>
         </header>
+        <?php if ($crumb !== null): ?>
+        <nav class="crumbs-bar" aria-label="위치">
+            <a href="<?php echo $escape($siteUrl); ?>">홈</a><span aria-hidden="true">/</span><span aria-current="page"><?php echo $escape($crumb); ?></span>
+        </nav>
+        <?php endif; ?>
 
         <main id="content">
             <?php echo $this->content; ?>
@@ -72,9 +113,12 @@ $archiveUrl = 'https://yunu-jeon.github.io/DH-Korean-Diaspora/';
                 <?php if ($footerContent = $this->themeSetting('footer')): ?>
                 <?php echo $footerContent; ?>
                 <?php else: ?>
-                <p><?php echo $escape($siteTitle); ?> — 한인 디아스포라 생활문화·어휘 아카이브.
-                    <a href="<?php echo $escape($archiveUrl); ?>">아카이브 사이트</a> ·
-                    <a href="<?php echo $escape($archiveUrl . 'ns'); ?>">온톨로지 정의서(Diaspora Ontology)</a></p>
+                <p class="footer-title"><?php echo $escape($siteTitle); ?> — 한인 디아스포라 생활문화·어휘 아카이브.</p>
+                <ul class="footer-links">
+                    <li><a href="<?php echo $escape($browseUrl); ?>">모든 자료 보기</a></li>
+                    <li><a href="<?php echo $escape($site->url() . '/page/sparql'); ?>">SPARQL 질의 <span class="badge-research">연구자용</span></a></li>
+                    <li><a href="<?php echo $escape($archiveUrl . 'ns'); ?>">온톨로지 정의서(Diaspora Ontology)</a></li>
+                </ul>
                 <?php endif; ?>
             </div>
         </footer>

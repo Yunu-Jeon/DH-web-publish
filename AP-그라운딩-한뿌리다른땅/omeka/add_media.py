@@ -106,7 +106,7 @@ def add_records():
             "dcterms:title": [lit("dcterms:title", first(r["dcterms:title"])["value"])],
             "dcterms:alternative": [lit("dcterms:alternative", alt["value"], alt.get("lang"))] if alt else [],
             "dcterms:type": [lit("dcterms:type", first(r["dcterms:type"])["value"])],
-            "dcterms:creator": [lit("dcterms:creator", c["value"]) for c in r.get("dcterms:creator", [])],
+            "dcterms:creator": [lit("dcterms:creator", c["value"]) for c in r.get("dcterms:creator", []) if c.get("value")],  # 촬영자 미상(확인 필요)은 뺀다
             "dcterms:date": [lit("dcterms:date", first(r["dcterms:date"])["value"])],
             "dcterms:description": [lit("dcterms:description", d["value"]) for d in r.get("dcterms:description", [])],
             "dcterms:rights": [lit("dcterms:rights", first(r["dcterms:rights"])["value"])],

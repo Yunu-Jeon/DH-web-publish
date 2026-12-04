@@ -63,8 +63,9 @@ $itemUrl = $item->url();
 $isContribution = (bool) array_filter($item->itemSets(), fn ($set) => $set->displayTitle() === '어휘 제보');
 ?>
 <nav class="crumbs" aria-label="위치">
-    <a href="<?php echo $escape($this->url('site/resource', ['controller' => 'item', 'action' => 'browse'], true)); ?>">자료 둘러보기</a>
-    <?php if ($template): ?><span aria-hidden="true">›</span>
+    <a href="<?php echo $escape($this->currentSite()->url()); ?>">홈</a><span aria-hidden="true">/</span>
+    <a href="<?php echo $escape($this->url('site/resource', ['controller' => 'item', 'action' => 'browse'], true)); ?>">모든 자료</a>
+    <?php if ($template): ?><span aria-hidden="true">/</span>
     <a href="<?php echo $escape($this->url('site/resource', ['controller' => 'item', 'action' => 'browse'], ['query' => ['resource_template_id' => [$template->id()]]], true)); ?>"><?php echo $escape($template->label()); ?></a><?php endif; ?>
 </nav>
 <header class="resource-head">
