@@ -22,7 +22,7 @@ COL = RIC["col-한-뿌리-다른-땅"]                   # 가이드 §2.8: col-
 SCHEMES = {                                         # 가이드 §3: ConceptScheme이 없으면 주제 목록이 빈다
     "object": (RIC["scheme-life-objects"], "생활 대상", "음식·생활 사물·일·교육 제도 등 말이 가리키는 대상. 네 측면을 최상위 개념으로 둔다."),
     "word": (RIC["scheme-words"], "디아스포라 어휘", "문화권마다 대상을 부르던 말(이름표). 말과 대상을 분리한다는 AP 설계에 따라 생활 대상과 다른 체계에 둔다."),
-    "group": (RIC["scheme-cultures"], "문화권", "고려인·재일조선인·하와이 한인. 사람들의 범주(RiC-O DemographicGroup)로 둔다."),
+    "group": (RIC["scheme-cultures"], "문화권", "세계 여러 땅의 한인 공동체(예: 고려인·재일조선인·하와이 한인). 사람들의 범주(RiC-O DemographicGroup)로 둔다."),
 }
 ASPECTS = {                                         # dia:aspect 값 → 측면 개념(사이트 common.js의 한글·한자 표기와 같게)
     "먹는 것": ("aspect-eat", "식(食)"), "부르는 것": ("aspect-call", "호(呼)"),
@@ -107,7 +107,7 @@ class Builder:
     def collection_and_schemes(self):
         self.add(COL, RDF.type, RICO.RecordSet)     # 컬렉션: RecordSet 정확히 1개 타입
         self.add(COL, RICO.title, lit("한 뿌리, 다른 땅"))  # 기록류 이름은 rico:title
-        self.add(COL, RICO.scopeAndContent, lit("한인 디아스포라 생활문화·어휘 아카이브(One Root, Other Soils). 고려인·재일조선인·하와이 한인의 생활 장면, 생활 대상, 그것을 부르던 말."))
+        self.add(COL, RICO.scopeAndContent, lit("한인 디아스포라 생활문화·어휘 아카이브(One Root, Other Soils). 세계 여러 땅에 자리 잡은 한인들의 생활 장면, 생활 대상, 그것을 부르던 말."))
         for s, name, scope in SCHEMES.values():     # 개념체계 3개
             self.add(s, RDF.type, SKOS.ConceptScheme)
             self.add(s, SKOS.prefLabel, lit(name))  # 개념체계 이름은 skos:prefLabel

@@ -18,10 +18,17 @@ foreach ($form->getElements() as $element) {
         $element->setValueOptions($options);
     } elseif ($element instanceof \Laminas\Form\Element\Checkbox && stripos((string) $element->getLabel(), 'anonymous') !== false) {
         $element->setLabel('이름을 공개하지 않고 익명으로 보내기');
+        $element->setAttribute('id', $element->getName());   // 글씨를 눌러도 체크되게(label for 와 맞춤)
     } elseif ($element instanceof \Laminas\Form\Element\Submit) {
         $element->setValue('제보 보내기');
     }
 }
+// 들어온 제보(비공개 포함)는 검수할 수 있는 관리자에게만 링크를 보인다
+$identity = $this->identity();
+$canReview = $identity && in_array($identity->getRole(), ['global_admin', 'site_admin', 'editor', 'reviewer'], true);
 ?>
+<?php if ($canReview && $cForm->itemSet()): ?>
+<p class="admin-only-link"><a href="<?php echo $this->escapeHtml($this->url('admin/default', ['controller' => 'item', 'action' => 'browse'], ['query' => ['item_set_id' => $cForm->itemSet()->id()]])); ?>">들어온 제보 검수하기 (관리자 전용)</a></p>
+<?php endif; ?>
 <h2><?php echo $this->escapeHtml($cForm->label()); ?></h2>
 <?php echo $this->form($form); ?>

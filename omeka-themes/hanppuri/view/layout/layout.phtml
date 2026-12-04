@@ -17,12 +17,11 @@ $this->headScript()->prependFile($this->assetUrl('vendor/jquery/jquery.min.js', 
 // 자료에게 묻기: <div class="ask-app"> 가 있는 페이지에서만 동작(다른 페이지에서는 바로 끝남)
 $this->headScript()->appendFile($this->assetUrl('js/ask.js'), 'text/javascript', ['defer' => 'defer']);
 $this->headScript()->appendFile($this->assetUrl('js/home.js'), 'text/javascript', ['defer' => 'defer']);  // 홈 첫 화면: 휘어진 사진 전시, 검색창 자리 잡기(없는 페이지에서는 아무것도 안 함)
-$this->headScript()->appendFile($this->assetUrl('js/assistant.js'), 'text/javascript', ['defer' => 'defer']);  // 오른쪽 아래 자료에게 묻기·AI 챗봇(준비 중)
+$this->headScript()->appendFile($this->assetUrl('js/assistant.js'), 'text/javascript', ['defer' => 'defer']);  // 오른쪽 아래 아카이브 도우미(자료에서 찾기 + AI 답변 준비 중)
 $this->headScript()->appendFile($this->assetUrl('js/header.js'), 'text/javascript', ['defer' => 'defer']);  // 다크 모드 단추, 언어 선택(Google 번역)
 $this->jsTranslate();
 $this->trigger('view.layout');
 $userBar = $this->userBar();
-$archiveUrl = 'https://yunu-jeon.github.io/DH-Korean-Diaspora/';
 // 지금 위치: 홈이면 검색창을 첫 화면에 넣고, 아니면 '홈으로' 단추와 '홈 / …' 위치 표시를 단다
 $siteUrl = $site->url();
 $browseUrl = $this->url('site/resource', ['controller' => 'item', 'action' => 'browse'], true);
@@ -104,9 +103,8 @@ if ($pageSlug && !$isHome) {
                 <?php else: ?>
                 <p class="footer-title"><?php echo $escape($siteTitle); ?> — 한인 디아스포라 생활문화·어휘 아카이브.</p>
                 <ul class="footer-links">
-                    <li><a href="<?php echo $escape($browseUrl); ?>">모든 자료 보기</a></li>
                     <li><a href="<?php echo $escape($site->url() . '/page/sparql'); ?>">SPARQL 질의 <span class="badge-research">연구자용</span></a></li>
-                    <li><a href="<?php echo $escape($archiveUrl . 'ns'); ?>">온톨로지 정의서(Diaspora Ontology)</a></li>
+                    <li><a href="<?php echo $escape($site->url() . '/page/ontology'); ?>">온톨로지 정의서 <span class="badge-research">연구자용</span></a></li>
                 </ul>
                 <?php endif; ?>
             </div>

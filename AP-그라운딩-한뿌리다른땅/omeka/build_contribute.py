@@ -95,19 +95,14 @@ def main():
              if f.get("o-module-collecting:label") == FORM_LABEL]
     form = api("PUT", f"collecting_forms/{forms[0]['o:id']}", form_data) if forms else api("POST", "collecting_forms", form_data)
 
-    intro = ('<p class="eyebrow">참여</p><h1>우리 집에서는 이렇게 불렀어요</h1>'
-             '<p class="lead">고려인·재일조선인·하와이 한인의 생활 속 말을 함께 모읍니다. '
-             '문헌에 남지 않은 이름이 이 아카이브의 ‘한 뿌리, 다른 이름’을 더 넓혀 줍니다.</p>')
-    shown = ('<div class="section-title"><h2>공개된 제보</h2>'
-             '<p>검수를 거친 이용자 제보입니다. 문헌 근거가 아니라 제보자의 기억과 경험입니다.</p></div>')
+    intro = ('<p class="eyebrow page-kicker">제보하기</p><h1>우리 집에서는 이렇게 불렀어요</h1>'
+             '<p class="lead">여러 재외동포들의 생활 속 말을 함께 모으고, 이 말들이 모여 아카이브를 풍성하게 해줍니다.</p>')
+    # 들어온 제보 목록은 페이지에 두지 않는다: 관리자에게만 양식 위 '검수하기' 링크가 보인다(테마 collecting-block-one)
     page_data = {
         "o:site": {"o:id": site["o:id"]}, "o:title": "제보하기", "o:slug": PAGE_SLUG, "o:is_public": True,
         "o:block": [
             {"o:layout": "html", "o:data": {"html": intro}},
             {"o:layout": "collecting", "o:data": {"forms": [str(form["o:id"])]}},
-            {"o:layout": "html", "o:data": {"html": shown}},
-            {"o:layout": "browsePreview", "o:data": {"resource_type": "items", "query": f"item_set_id={item_set['o:id']}&sort_by=created&sort_order=desc",
-                                                     "limit": 12, "heading": "", "link-text": "제보 모두 보기"}},
         ],
     }
     pages = {p["o:slug"]: p for p in api("GET", "site_pages", params={"site_id": site["o:id"]})}

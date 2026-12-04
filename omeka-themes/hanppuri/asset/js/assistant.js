@@ -1,7 +1,6 @@
-// 화면 오른쪽 아래의 대화창. 단추 둘: 위 = 자료에게 묻기, 아래 = AI 챗봇. 창은 따로 열려 둘 다 열 수 있고, 둘 다 열면 나란히 놓인다.
-// 처음 열 때 안내 멘트를 보여 준다.
-// - 자료에게 묻기: ask.js 의 엔진(window.AskEngine)으로 지식그래프(SPARQL)에서 찾아 정해진 문장으로 답한다.
-// - AI 챗봇: 아카이브·외부 검색·관련 문서를 찾아 근거와 함께 답하는 RAG 챗봇(지금은 준비 중 안내만).
+// 화면 오른쪽 아래의 대화창. 단추 하나, 창 하나: '아카이브 도우미'(자료에서 찾기 + AI 답변 준비 중).
+// - 지금: ask.js 의 엔진(window.AskEngine)으로 지식그래프(SPARQL)에서 찾아 정해진 문장으로 답한다.
+// - 준비 중: 아카이브·외부 검색·관련 문서를 찾아 근거와 함께 답하는 AI(RAG) 답변. 같은 창에서 이어서 쓰게 된다.
 (function () {
   'use strict';
   const SITE = (location.pathname.match(/^\/s\/[^/]+/) || ['/s/hanppuri'])[0];
@@ -23,12 +22,10 @@
     chat: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4V5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="9" cy="10.5" r="1.1" fill="currentColor"/><circle cx="12" cy="10.5" r="1.1" fill="currentColor"/><circle cx="15" cy="10.5" r="1.1" fill="currentColor"/></svg>',
   };
 
-  // ===== 화면: 단추 둘 + 창 둘(따로 열고 닫는다. 둘 다 열면 나란히 놓여 서로 가리지 않는다) =====
-  const fabAsk = $('button', { type: 'button', class: 'assist-fab assist-fab-alt', 'aria-label': '자료에게 묻기 열기', title: '자료에게 묻기',
-                               'aria-expanded': 'false', html: ICON.search + '<span>자료에게 묻기</span>' });
-  const fabChat = $('button', { type: 'button', class: 'assist-fab', 'aria-label': 'AI 챗봇 열기 (준비 중)', title: 'AI 챗봇',
-                                'aria-expanded': 'false', html: ICON.chat + '<span>AI 챗봇</span><em class="assist-soon">준비 중</em>' });
-  const fabs = $('div', { class: 'assist-fabs' }, [fabAsk, fabChat]);
+  // ===== 화면: 단추 하나 + 창 하나 =====
+  const fabAsk = $('button', { type: 'button', class: 'assist-fab', 'aria-label': '아카이브 도우미 열기', title: '아카이브 도우미',
+                               'aria-expanded': 'false', html: ICON.chat + '<span>아카이브 도우미</span>' });
+  const fabs = $('div', { class: 'assist-fabs' }, [fabAsk]);
 
   // 창 하나: 머리(제목·설명·닫기) + 대화 기록 + 입력 칸
   function makePanel(kind, titleText, subText, fab, start) {
@@ -75,17 +72,10 @@
     return p;
   }
 
-  // ===== AI 챗봇(준비 중) =====
-  function startChat(p) {
-    p.say('안녕하세요. AI 챗봇은 질문을 받으면 먼저 이 아카이브의 자료와 외부 검색 결과, 관련 문헌·문서를 찾아 읽고, 찾은 내용을 근거로 답하는 검색 증강(RAG) 챗봇입니다.');
-    p.say('답마다 어디서 찾은 내용인지 출처를 함께 보여 드릴 예정이에요. 지금은 준비 중입니다.');
-    p.chips([['자료에게 묻기도 열기', () => askPanel.open()]]);
-    p.setInput('준비 중입니다', null, { enabled: false });
-  }
-
-  // ===== 자료에게 묻기 =====
+  // ===== 아카이브 도우미: 지식그래프에서 찾아 답하기 + AI 답변(준비 중) =====
   function startAsk(p) {
-    p.say('안녕하세요. 우리말로 물으면 이 아카이브의 지식그래프에서 찾아, 찾은 값으로 정해진 문장을 만들어 답해요. AI가 지어내는 답이 아니라 자료에 있는 값만 보여 드립니다.');
+    p.say('안녕하세요. 아카이브 도우미예요. 우리말로 물으면 이 아카이브의 지식그래프에서 찾아, 찾은 값으로 정해진 문장을 만들어 답해요. '
+      + '현재는 AI가 지어내는 답이 아니라 자료에 있는 값만 보여 드리지만, 자료 밖 문헌·외부 검색까지 찾아 출처와 함께 답하는 AI 답변도 이 창에 더할 예정이에요.');
     p.say('어휘·음식·장면·사진에 대해 물어보세요. 아래 예시를 눌러도 돼요.');
     const ex = window.AskEngine ? [...window.AskEngine.examples.slice(0, 3), ...window.AskEngine.photoExamples.slice(0, 1)] : [];
     if (ex.length) p.chips(ex.map((q) => [q, (t) => ask(t)]));
@@ -132,7 +122,6 @@
   }
 
   // ===== 연결 =====
-  const askPanel = makePanel('ask', '자료에게 묻기', '지식그래프(SPARQL)에서 찾아 답합니다', fabAsk, startAsk);
-  const chatPanel = makePanel('chat', 'AI 챗봇', '자료를 찾아 근거와 함께 답하는 RAG 챗봇', fabChat, startChat);
-  document.body.append(askPanel.panel, chatPanel.panel, fabs);
+  const askPanel = makePanel('ask', '아카이브 도우미', '자료에서 찾아 답해요 · AI 답변 준비 중', fabAsk, startAsk);
+  document.body.append(askPanel.panel, fabs);
 })();

@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Omeka 사이트 「한 뿌리, 다른 땅」의 홈 페이지를 만든다(있으면 고친다).
-어두운 전시실 첫 화면(큰 제목 + 휘어진 사진 전시, 새로 고칠 때마다 가운데 사진이 바뀜) → 소개·기획 의도 → 네 측면 → 세 문화권 → 제보 안내.
+어두운 전시실 첫 화면(큰 제목 + 휘어진 사진 전시, 새로 고칠 때마다 가운데 사진이 바뀜) → 소개·기획 의도 → 생활문화(食·呼·事·學 장식 + 문화권 카드) → 제보 안내.
 측면 페이지 넷(aspect-eat·call·work·learn)도 만든다: 그 측면의 생활 장면을 문화권별로 설명·사진·말·각주까지.
 숫자는 실행할 때 Omeka API 에서 센다. 홈으로 지정하고, Omeka 메뉴는 비운다(메뉴는 테마 헤더에 고정, SPARQL 은 테마 푸터).
 제보하기 단추는 제보 양식 페이지(/page/contribute)로 간다.
@@ -49,15 +49,17 @@ def first_sentence(text):
     return text.split(". ")[0].rstrip(".") + "."
 
 
-SP, ASPECT = pid("dcterms:spatial"), pid("dia:aspect")
+SP = pid("dcterms:spatial")
 ASPECTS = [("먹는 것", "食", "eat", "밥상과 김치, 잔칫상. 낯선 땅의 재료로 이어 간 음식"),
            ("부르는 것", "呼", "call", "같은 것을 땅마다 다르게 부른 말과 스스로를 부르는 이름"),
            ("일하는 것", "事", "work", "농사와 장사, 노동. 정착을 가능하게 한 생업"),
            ("배우는 것", "學", "learn", "한글학교와 민족학교. 말과 글을 이어 가려는 배움")]
-# 문화권 목록의 썸네일(사진 식별자, IIIF 영역 x,y,w,h — 없으면 사진 전체)
-GROUPS = [("group:koryo", "group-koryo", "record:commons-chirchik-rice-field-1937", None),
-          ("group:zainichi", "group-zainichi", "record:commons-tsuruhashi-kimchi-shop-2008", None),
-          ("group:hawaii", "group-hawaii", "record:ia-the-friend-1914-12-p271", "1896,744,861,569")]  # 『The Friend』의 한국 장면만
+# 문화권은 Omeka 의 '문화권' 아이템에서 읽는다(새 문화권을 넣으면 홈·측면 페이지에 저절로 생긴다).
+# 아래는 고른 대표 사진(사진 식별자, IIIF 영역 x,y,w,h — 없으면 사진 전체)과 순서·색 클래스. 여기 없는 문화권은
+# 제목 순으로 뒤에 붙고, 그 문화권의 첫 공개 사진을 쓰며, 색은 테마의 기본색(group-other)을 쓴다.
+GROUP_PICK = {"group:koryo": ("group-koryo", "record:commons-chirchik-rice-field-1937", None),
+              "group:zainichi": ("group-zainichi", "record:commons-tsuruhashi-kimchi-shop-2008", None),
+              "group:hawaii": ("group-hawaii", "record:ia-the-friend-1914-12-p271", "1896,744,861,569")}  # 『The Friend』의 한국 장면만
 # 첫 화면 사진 전시의 기본 순서(스크립트가 없을 때. 나머지 공개 사진은 그 뒤에)
 PHOTO_FIRST = ["record:commons-chirchik-rice-field-1937", "record:commons-osaka-koreatown-kimchi-shop-2022",
                "record:ia-the-friend-1914-12-p271", "record:commons-tsuruhashi-kimchi-shop-2008",
@@ -89,9 +91,25 @@ def image_url(it, width=800, region=None):
     return f'/iiif/3/{m["o:id"]}/{region or "full"}/max/0/default.jpg' if width > 800 else f'/iiif/3/{m["o:id"]}/full/!{width},{width}/0/default.jpg'
 
 
+_groups = None
+def groups():
+    """문화권 목록: [{item, title, cls, photo, region}] — GROUP_PICK 순서가 먼저, 나머지는 제목 순."""
+    global _groups
+    if _groups is None:
+        rows = all_items(resource_template_id=[templates()["문화권"]["o:id"]])
+        order = list(GROUP_PICK)
+        rows.sort(key=lambda g: (order.index(val(g, "dcterms:identifier")) if val(g, "dcterms:identifier") in order else len(order), g["o:title"]))
+        _groups = []
+        for g in rows:
+            cls, photo, region = GROUP_PICK.get(val(g, "dcterms:identifier"), ("group-other", None, None))
+            _groups.append({"item": g, "title": g["o:title"], "cls": cls, "photo": photo, "region": region})
+    return _groups
+
+
 def group_name(it):
+    titles = {g["title"] for g in groups()}
     for v in it.get("dcterms:spatial", []):
-        if (v.get("display_title") or "") in ("고려인", "재일조선인", "하와이 한인"):
+        if (v.get("display_title") or "") in titles:
             return v["display_title"]
     return ""
 
@@ -115,14 +133,12 @@ def home_html():
 
     # ⓪ 첫 화면: 어두운 전시실. 가운데 큰 제목과 한 줄 소개, 그 아래 휘어진 벽에 건 사진들.
     #    사진 순서는 테마의 home.js 가 불러올 때마다 섞어서, 가운데(대표) 사진이 새로 고칠 때마다 바뀐다.
-    #    검색창은 테마(layout.phtml·home.js)가 소개 문장 바로 아래에 넣는다. 그 아래 바로가기 줄.
+    #    검색창은 테마(layout.phtml·home.js)가 소개 문장 바로 아래에 넣는다.
     out = ['<div class="exhibit">',
            '<p class="exhibit-site notranslate">한 뿌리, 다른 땅</p>',
            '<h2 class="exhibit-title">같기도 하고,<br>아니 같기도 하고</h2>',
-           '<p class="exhibit-lead">고려인·재일조선인·하와이 한인. 한 뿌리에서 흩어져 다른 땅에 자리 잡은 사람들이 '
+           '<p class="exhibit-lead">세계 여러 땅의 한인들. 한 뿌리에서 흩어져 다른 땅에 자리 잡은 사람들이 '
            '무엇을 먹고, 어떻게 부르고, 일하고, 배웠는지를 문헌 근거와 함께 모았습니다.</p>',
-           f'<p class="exhibit-links"><a href="{S}/item">모든 자료</a><a href="{S}/page/aspect-eat">네 측면</a>'
-           f'<a href="{S}/item?has_media=1">사진</a><a href="{S}/page/contribute">제보하기</a></p>',
            '<ul class="exhibit-gallery">']
     for p in photos:
         meta = " · ".join(x for x in (group_name(p), val(p, "dcterms:date")[:4]) if x)
@@ -138,43 +154,47 @@ def home_html():
     out += ['<div class="home-section home-intro">',
             '<h2>이 아카이브에 대하여</h2>',
             '<div class="intro-cols">',
-            '<div><h3>소개</h3><p>이 아카이브는 고려인·재일조선인·하와이 한인 세 문화권의 생활문화를 식(食) 먹는 것, 호(呼) 부르는 것, '
+            '<div><h3>소개</h3><p>이 아카이브는 세계 여러 땅에 자리 잡은 한인 문화권의 생활문화를 식(食) 먹는 것, 호(呼) 부르는 것, '
             '사(事) 일하는 것, 학(學) 배우는 것 네 측면과, 그것을 부르던 말로 보여 드립니다.</p></div>',
             '<div><h3>기획 의도</h3><p>한 뿌리에서 흩어진 사람들이 다른 땅에서 무엇을 먹고, 어떻게 부르고, 어떻게 일하고 배웠는지를 '
             '문헌에 근거한 생활 장면과 어휘로 모읍니다. 말(어휘)과 그 말이 가리키는 대상(생활 대상)을 따로 기술해, '
             '같은 대상을 문화권마다 다르게 부르는 모습을 나란히 볼 수 있게 했습니다. 각 자료의 근거 문헌과 쪽수는 자료 화면 아래 ‘출처’에 있습니다.</p>'
             f'<p class="intro-more"><a href="{esc(browse(q_refs))}">참고문헌 {sources}편</a></p></div>',
-            '</div></div>']
-
-    # ② 생활문화의 네 측면
-    out += ['<div class="home-section home-aspects"><div class="section-title"><h2>생활문화의 네 측면</h2>'
-            f'<p><a href="{S}/item">모든 자료 보기</a></p></div>'
-            '<ul class="aspect-grid">']
+            '</div>']
+    # 소개 글이 말한 네 측면을 그대로 이어 받는 장식(큰 한자 食·呼·事·學, 누르는 곳 아님) → 바로 아래 문화권으로 이어진다
+    out.append('<ul class="aspect-ornament" aria-hidden="true">')
     for value, hanja, key, desc in ASPECTS:
-        q = {"property[0][property]": ASPECT, "property[0][type]": "eq", "property[0][text]": value}
-        out.append(f'<li><a class="aspect-card aspect-{key}" href="{S}/page/aspect-{key}"><span class="hanja notranslate">{hanja}</span>'
-                   f'<span class="aspect-name">{esc(value)}</span><span class="aspect-desc">{esc(desc)}</span>'
-                   f'<span class="aspect-count">{count(q)}건</span></a></li>')
-    out.append('</ul></div>')
+        out.append(f'<li><span class="hanja notranslate">{hanja}</span><span class="aspect-name">{esc(value)}</span></li>')
+    out += ['</ul>',
+            '<p class="ornament-note">같은 네 측면이 땅마다 어떻게 달라졌는지, 문화권을 골라 들어가 보세요.</p>',
+            '</div>']
 
-    # ③ 세 문화권: 사진 한 장 + 이름 + 한 줄 설명 + 자료 수(누르면 그 문화권의 자료)
-    out += ['<div class="home-section home-groups"><div class="section-title"><h2>세 문화권</h2>'
-            '<p>사람들의 이동과 정착</p></div><ul class="group-grid">']
-    for ident, cls, photo_ident, region in GROUPS:
-        g = item_by_ident(ident)
-        p = item_by_ident(photo_ident)
-        q = {"property[0][property]": SP, "property[0][type]": "res", "property[0][text]": g["o:id"]}
+    # ② 문화권 카드(→ 그 문화권 자료). 네 측면 장식은 소개 끝에 있다.
+    #    측면·문화권으로 좁혀 보기는 자료 목록 화면(browse.phtml, ?group=…&aspect=…)이 맡는다. 문화권 카드는 늘어나는 만큼 줄을 바꿔 채운다.
+    group_q = lambda gid: {"property[1][property]": SP, "property[1][type]": "res", "property[1][text]": gid}
+    gs = groups()
+    out += ['<div class="home-section home-culture">',
+            '<div class="section-title"><h2>문화권</h2>'
+            f'<p><a href="{S}/item">전체 보기</a></p></div><ul class="group-grid">']
+    photos_all = public_photos()
+    words = all_items(resource_template_id=[t["어휘"]["o:id"]])
+    for gr in gs:
+        g = gr["item"]
+        p = item_by_ident(gr["photo"]) if gr["photo"] else next((x for x in photos_all if g["o:id"] in res_ids(x, "dcterms:spatial")), None)
         desc = first_sentence((g.get("dcterms:description") or [{}])[0].get("@value", ""))
-        out.append(f'<li class="{cls}"><a class="group-card" href="{esc(browse(q))}">'
-                   f'<img src="{esc(image_url(p, 800, region))}" alt="" loading="lazy">'
+        img = (f'<img src="{esc(image_url(p, 800, gr["region"]))}" alt="" loading="lazy">' if p
+               else f'<span class="group-card-blank" aria-hidden="true">{esc(g["o:title"][:1])}</span>')
+        # 자료 수는 목록 화면과 같게: 그 문화권이 걸린 자료 + 그 문화권의 어휘가 부른 생활 대상
+        denoted = {c for w in words if g["o:id"] in res_ids(w, "dcterms:spatial") for c in res_ids(w, "dia:denotes")}
+        n = count(group_q(g["o:id"])) + len(denoted)
+        out.append(f'<li class="{gr["cls"]}"><a class="group-card" href="{S}/item?group={g["o:id"]}">{img}'
                    f'<strong>{esc(g["o:title"])}</strong>'
                    f'<span class="group-card-desc">{esc(desc)}</span>'
-                   f'<span class="group-card-count">자료 {count(q)}건</span></a></li>')
+                   f'<span class="group-card-count">자료 {n}건</span></a></li>')
     out.append('</ul></div>')
 
     # ④ 제보 안내: 무엇을 모으고 어떻게 공개되는지 + 제보하기 단추(제보 양식 페이지로)
     out.append('<div class="home-section home-contribute"><div class="contribute-intro">'
-               '<p class="contribute-eyebrow">이용자 제보</p>'
                '<h2>우리 집에서는 이렇게 불렀어요</h2>'
                '<p>할머니가 부르던 음식 이름, 집안에서 쓰던 호칭처럼 문헌에 잘 남지 않은 말을 모읍니다. '
                '같은 김치도 땅마다 ‘짐치’, ‘기무치’, ‘Kim Chee’로 불렸듯, 여러분이 기억하는 이름이 이 아카이브의 빈칸을 채웁니다.</p>'
@@ -184,13 +204,14 @@ def home_html():
                '<li><strong>검수</strong><span>보내 주신 내용은 바로 보이지 않습니다. 관리자가 읽고 개인정보가 없는지 확인합니다.</span></li>'
                '<li><strong>공개</strong><span>‘이용자 제보’ 표시를 달아 공개합니다. 문헌 근거가 있는 자료와는 구분해서 보여 줍니다.</span></li>'
                '</ol>'
-               '<p class="contribute-privacy">개인정보는 받지 않습니다. 본인이나 다른 사람을 알아볼 수 있는 내용은 적지 말아 주세요.</p>'
                '</div>')
 
     return "\n".join(out)
 
 
-GROUP_ORDER = [("고려인", "group-koryo"), ("재일조선인", "group-zainichi"), ("하와이 한인", "group-hawaii")]
+def group_order():
+    """측면 페이지의 문화권 순서와 색 클래스: [(이름, 클래스)]"""
+    return [(g["title"], g["cls"]) for g in groups()]
 
 
 def all_items(**params):
@@ -223,7 +244,7 @@ def aspect_html(value, hanja, key, desc, d):
         out.append(f'<li><a{cls} href="{S}/page/aspect-{k2}"><span class="notranslate">{h2}</span> {esc(v2)}</a></li>')
     out.append("</ul>")
 
-    for gname, gcls in GROUP_ORDER:
+    for gname, gcls in group_order():
         rows = [s for s in scenes if group_name(s) == gname]
         if not rows:
             continue
@@ -236,7 +257,7 @@ def aspect_html(value, hanja, key, desc, d):
     table = []
     for c in concepts:
         cells = []
-        for gname, _ in GROUP_ORDER:
+        for gname, _ in group_order():
             ws = [w for w in words if c["o:id"] in res_ids(w, "dia:denotes") and group_name(w) == gname]
             cells.append(", ".join(f'<a href="{S}/item/{w["o:id"]}">{esc(w["o:title"])}</a>' for w in ws) or '<span class="none">—</span>')
         if any("href" in x for x in cells):
@@ -246,7 +267,7 @@ def aspect_html(value, hanja, key, desc, d):
         out.append('<div class="aspect-words"><h2>같은 대상, 다른 이름</h2>'
                    '<p>이 측면의 생활 대상을 문화권마다 무엇이라 불렀는지 나란히 놓았습니다. 말을 누르면 뜻과 근거를 볼 수 있습니다.</p>'
                    '<div class="table-scroll"><table><thead><tr><th scope="col">생활 대상</th>'
-                   + "".join(f'<th scope="col" class="{gcls}">{esc(g)}</th>' for g, gcls in GROUP_ORDER)
+                   + "".join(f'<th scope="col" class="{gcls}">{esc(g)}</th>' for g, gcls in group_order())
                    + "</tr></thead><tbody>" + "".join(table) + "</tbody></table></div></div>")
     return "\n".join(out)
 

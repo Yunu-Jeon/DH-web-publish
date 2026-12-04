@@ -1,5 +1,5 @@
 <?php
-// 자료 둘러보기: 종류(리소스 템플릿)별 구성을 도넛 그래프로 보여 주고(조각·범례가 곧 필터), 아래에 사진·문화권 색이 있는 카드 목록
+// 자료 둘러보기: 문화권·측면(食·呼·事·學) 단추로 좁혀 보기, 종류(리소스 템플릿)별 구성 도넛(조각·범례가 곧 필터), 아래에 사진·문화권 색·측면이 있는 카드 목록
 $escape = $this->plugin('escapeHtml');
 $escapeAttr = $this->plugin('escapeHtmlAttr');
 $this->htmlElement('body')->appendAttribute('class', 'item resource browse');
@@ -17,14 +17,85 @@ $browseUrl = fn (array $q) => $this->url('site/resource', ['controller' => 'item
 $currentTemplate = array_map('strval', (array) ($query['resource_template_id'] ?? []));
 $templates = $this->api()->search('resource_templates', ['sort_by' => 'id'])->getContent();
 $filters = array_diff_key($query, ['page' => 1, 'per_page' => 1, 'sort_by' => 1, 'sort_order' => 1]);
-$countOf = fn (array $q) => $this->api()->search('items', ['site_id' => $siteId, 'limit' => 0] + $q)->getTotalResults();
-$total = $countOf($filters);
 $fulltext = $query['fulltext_search'] ?? '';
+
+// ===== 측면(食·呼·事·學)과 문화권으로 좁혀 보기 =====
+// 측면 값(dia:aspect)은 생활 장면·생활 대상에만 있다. 그래서 한 측면에 속한 자료를 이어서 모은다:
+//   그 측면의 생활 장면·생활 대상 + 장면이 다루는 대상(dcterms:subject) + 그 대상을 부른 어휘(dia:denotes)
+//   + 그 장면·대상에 이어 둔 사진(dcterms:relation·dcterms:subject).
+// 문화권(dcterms:spatial)도 생활 대상에는 없으므로, 그 문화권의 어휘가 부른 대상을 문화권 자료에 더한다.
+// 주소에는 ?aspect=먹는 것&group=33 처럼 싣고, 검색할 때 아이템 id 목록으로 바꾼다.
+$aspects = ['먹는 것' => '食', '부르는 것' => '呼', '일하는 것' => '事', '배우는 것' => '學'];
+$tplByLabel = [];
+foreach ($templates as $t) { $tplByLabel[$t->label()] = $t->id(); }
+$load = fn (string $label) => isset($tplByLabel[$label]) ? $this->api()->search('items', ['site_id' => $siteId, 'resource_template_id' => $tplByLabel[$label]])->getContent() : [];
+$resIds = function ($item, string $term) {
+    $ids = [];
+    foreach ($item->value($term, ['all' => true]) as $v) { if ($r = $v->valueResource()) { $ids[] = $r->id(); } }
+    return $ids;
+};
+$aspectIds = array_fill_keys(array_keys($aspects), []);   // 측면 → 아이템 id 들
+$aspectOf = [];                                           // 아이템 id → 측면 들(카드 표시용)
+$addAspect = function (int $id, string $a) use (&$aspectIds, &$aspectOf) {
+    if (!isset($aspectIds[$a])) return;
+    $aspectIds[$a][$id] = true;
+    $aspectOf[$id][$a] = true;
+};
+$conceptAspect = $sceneAspect = [];
+foreach ($load('생활 대상') as $c) {
+    if ($a = (string) $c->value('dia:aspect')) { $conceptAspect[$c->id()][$a] = true; $addAspect($c->id(), $a); }
+}
+foreach ($load('생활 장면') as $sc) {
+    if (!($a = (string) $sc->value('dia:aspect'))) continue;
+    $sceneAspect[$sc->id()] = $a;
+    $addAspect($sc->id(), $a);
+    foreach ($resIds($sc, 'dcterms:subject') as $cid) { $conceptAspect[$cid][$a] = true; $addAspect($cid, $a); }
+}
+$groupItems = $this->api()->search('items', ['site_id' => $siteId, 'resource_template_id' => $tplByLabel['문화권'] ?? 0, 'sort_by' => 'id'])->getContent();
+$groupIds = [];                                           // 문화권 id → 아이템 id 들
+foreach ($groupItems as $g) {
+    $ids = $this->api()->search('items', ['site_id' => $siteId, 'return_scalar' => 'id',
+        'property' => [['property' => 'dcterms:spatial', 'type' => 'res', 'text' => $g->id()]]])->getContent();
+    $groupIds[$g->id()] = array_fill_keys(array_map('intval', $ids), true);
+}
+foreach ($load('어휘') as $w) {
+    $denoted = $resIds($w, 'dia:denotes');
+    foreach ($denoted as $cid) { foreach (array_keys($conceptAspect[$cid] ?? []) as $a) { $addAspect($w->id(), $a); } }
+    foreach ($resIds($w, 'dcterms:spatial') as $gid) {
+        if (isset($groupIds[$gid])) { foreach ($denoted as $cid) { $groupIds[$gid][$cid] = true; } }
+    }
+}
+foreach ($load('자료') as $ph) {
+    foreach ($resIds($ph, 'dcterms:relation') as $sid) { if (isset($sceneAspect[$sid])) { $addAspect($ph->id(), $sceneAspect[$sid]); } }
+    foreach ($resIds($ph, 'dcterms:subject') as $cid) { foreach (array_keys($conceptAspect[$cid] ?? []) as $a) { $addAspect($ph->id(), $a); } }
+}
+$currentAspect = isset($query['aspect'], $aspects[$query['aspect']]) ? (string) $query['aspect'] : null;
+$currentGroup = isset($query['group'], $groupIds[(int) $query['group']]) ? (int) $query['group'] : null;
+// 주소의 aspect·group 을 Omeka 검색 조건(id 목록)으로
+$toApi = function (array $q) use ($aspectIds, $groupIds, $aspects) {
+    $ids = null;
+    if (isset($q['aspect'], $aspects[$q['aspect']])) { $ids = array_keys($aspectIds[$q['aspect']]); }
+    if (isset($q['group'], $groupIds[(int) $q['group']])) {
+        $g = array_keys($groupIds[(int) $q['group']]);
+        $ids = $ids === null ? $g : array_values(array_intersect($ids, $g));
+    }
+    unset($q['aspect'], $q['group']);
+    if ($ids !== null) { $q['id'] = $ids ?: [0]; }
+    return $q;
+};
+$countOf = fn (array $q) => $this->api()->search('items', ['site_id' => $siteId, 'limit' => 0] + $toApi($q))->getTotalResults();
+$total = $countOf($filters);
+$withParam = function (string $key, $value) use ($query) {
+    $q = array_diff_key($query, [$key => 1, 'page' => 1]);
+    if ($value !== null) { $q[$key] = $value; }
+    return $q;
+};
+$countWith = fn (string $key, $value) => $countOf(array_diff_key($withParam($key, $value), ['sort_by' => 1, 'sort_order' => 1]));
 
 // 종류별 색: 종류에 붙은 고정 순서(순위가 아니라 종류를 따른다. 필터로 조각 수가 바뀌어도 색은 그대로)
 $slot = ['자료' => 1, '생활 장면' => 2, '생활 대상' => 3, '어휘' => 4, '장소' => 5, '문화권' => 6, '출처' => 7];
 $help = ['자료' => '사진·문헌 그림', '생활 장면' => '문헌이 전하는 한 장면', '생활 대상' => '음식·사람·일처럼 가리키는 것',
-         '어휘' => '그 대상을 부른 말', '장소' => '나라·도시·동네', '문화권' => '고려인·재일조선인·하와이 한인', '출처' => '근거 문헌'];
+         '어휘' => '그 대상을 부른 말', '장소' => '나라·도시·동네', '문화권' => '여러 땅의 한인 공동체', '출처' => '근거 문헌'];
 // 지금 걸린 조건(종류 제외) 안에서 종류마다 센 수
 $withoutType = array_diff_key($filters, ['resource_template_id' => 1]);
 $typeTotal = $currentTemplate ? $countOf($withoutType) : $total;
@@ -45,6 +116,8 @@ if ($fulltext !== '') {
     $heading = $itemSet->displayTitle();
 } else {
     $parts = [];
+    foreach ($groupItems as $g) { if ($g->id() === $currentGroup) { $parts[] = $g->displayTitle(); } }
+    if ($currentAspect !== null) { $parts[] = '‘' . $currentAspect . '’'; }
     foreach ((array) ($query['property'] ?? []) as $cond) {
         $text = (string) ($cond['text'] ?? '');
         if (($cond['type'] ?? '') === 'res' && is_numeric($text)) {
@@ -70,6 +143,11 @@ $page = max(1, (int) ($query['page'] ?? 1));
 $pages = max(1, (int) ceil($total / max(1, $perPage)));
 $sortBy = $query['sort_by'] ?? 'created';   // 사이트 기본은 최근 추가순
 $sorts = [['created', 'desc', '최근 추가순'], ['title', 'asc', '가나다순']];
+// 측면·문화권으로 좁혔으면 목록을 여기서 다시 찾는다(Omeka 는 aspect·group 을 모른다)
+if ($currentAspect !== null || $currentGroup !== null) {
+    $items = $this->api()->search('items', ['site_id' => $siteId, 'page' => $page, 'per_page' => $perPage,
+        'sort_by' => $sortBy, 'sort_order' => $query['sort_order'] ?? ($sortBy === 'title' ? 'asc' : 'desc')] + $toApi($filters))->getContent();
+}
 
 $groupClass = ['고려인' => 'group-koryo', '재일조선인' => 'group-zainichi', '하와이 한인' => 'group-hawaii'];
 $base = array_diff_key($query, ['resource_template_id' => 1, 'page' => 1]);
@@ -79,7 +157,8 @@ $r = 70; $circ = 2 * M_PI * $r; $offset = 0;
 ?>
 <header class="browse-head">
     <h1><?php echo $escape($heading); ?></h1>
-    <p class="browse-count"><?php echo sprintf('%d건', $total); ?></p>
+    <?php $filtered = (bool) array_diff_key($query, ['sort_by' => 1, 'sort_order' => 1, 'page' => 1]); ?>
+    <p class="browse-count"><?php echo sprintf('%d건', $total); ?><?php if ($filtered): ?> <a class="show-all" href="<?php echo $escape($browseUrl([])); ?>">↺ 전체 자료 보기</a><?php endif; ?></p>
     <!-- 키워드 검색(이표기 포함). 지금 걸린 사진·종류 조건은 새 검색에 싣지 않는다 -->
     <form class="search-form browse-search" role="search" action="<?php echo $escape($browseUrl([])); ?>" method="get">
         <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></g></svg>
@@ -89,7 +168,29 @@ $r = 70; $circ = 2 * M_PI * $r; $offset = 0;
     </form>
 </header>
 
-<?php if ($slices): ?>
+<?php
+// 문화권·측면 고르기. 고른 단추(×)를 다시 누르면 그 조건만 푼다. 모든 조건을 한 번에 푸는 '전체 자료 보기'는 위 건수 옆에 있다
+?>
+<?php if ($groupItems): ?>
+<nav class="aspect-filter group-filter" aria-label="문화권으로 좁혀 보기">
+    <span class="filter-label">문화권</span>
+    <?php foreach ($groupItems as $g): $on = $currentGroup === $g->id(); ?>
+    <a class="aspect-pill <?php echo $groupClass[$g->displayTitle()] ?? 'group-other'; ?>" href="<?php echo $escape($browseUrl($withParam('group', $on ? null : $g->id()))); ?>"<?php echo $on ? ' aria-current="true" title="누르면 문화권 조건을 풉니다"' : ''; ?>><?php echo $escape($g->displayTitle()); ?> <span class="count"><?php echo $countWith('group', $g->id()); ?></span><?php if ($on): ?><span class="pill-x" aria-hidden="true">×</span><?php endif; ?></a>
+    <?php endforeach; ?>
+</nav>
+<?php endif; ?>
+<nav class="aspect-filter" aria-label="측면으로 좁혀 보기">
+    <span class="filter-label">측면</span>
+    <?php foreach ($aspects as $value => $hanja): $n = $countWith('aspect', $value); $on = $currentAspect === $value; ?>
+    <?php if ($n || $on): ?>
+    <a class="aspect-pill" href="<?php echo $escape($browseUrl($withParam('aspect', $on ? null : $value))); ?>"<?php echo $on ? ' aria-current="true" title="누르면 측면 조건을 풉니다"' : ''; ?>><span class="hanja notranslate"><?php echo $hanja; ?></span><?php echo $escape($value); ?> <span class="count"><?php echo $n; ?></span><?php if ($on): ?><span class="pill-x" aria-hidden="true">×</span><?php endif; ?></a>
+    <?php else: ?>
+    <span class="aspect-pill is-empty"><span class="hanja notranslate"><?php echo $hanja; ?></span><?php echo $escape($value); ?> <span class="count">0</span></span>
+    <?php endif; ?>
+    <?php endforeach; ?>
+</nav>
+
+<?php /* 종류별 구성 도넛은 측면 '전체'에서만 */ if ($slices && $currentAspect === null): ?>
 <section class="type-overview" aria-label="종류별 구성">
     <div class="donut-wrap">
         <svg class="donut" viewBox="0 0 180 180" role="img" aria-label="<?php echo $escapeAttr('종류별 구성: ' . implode(', ', array_map(fn ($s) => $s['label'] . ' ' . $s['n'] . '건', $slices))); ?>">
@@ -148,12 +249,13 @@ $r = 70; $circ = 2 * M_PI * $r; $offset = 0;
         $res = $v->valueResource();
         if ($res && isset($groupClass[$res->displayTitle()])) { $group = $res->displayTitle(); break; }
     }
+    $itemAspects = array_keys($aspectOf[$item->id()] ?? []);
     $media = $item->primaryMedia();
     $thumb = $media && $media->hasThumbnails() ? $media->thumbnailUrl('medium') : null;
 ?>
     <li class="scene-card<?php echo $group ? ' ' . $groupClass[$group] : ''; ?><?php echo $thumb ? ' has-thumb' : ''; ?>">
         <?php if ($thumb): ?><a class="card-thumb" href="<?php echo $escape($item->url()); ?>" tabindex="-1" aria-hidden="true"><img src="<?php echo $escape($thumb); ?>" alt="" loading="lazy"></a><?php endif; ?>
-        <p class="card-meta"><span class="type-tag t<?php echo $slot[$label] ?? 0; ?>"><?php echo $escape($label); ?></span><?php if ($group): ?><span class="group-tag"><?php echo $escape($group); ?></span><?php endif; ?></p>
+        <p class="card-meta"><span class="type-tag t<?php echo $slot[$label] ?? 0; ?>"><?php echo $escape($label); ?></span><?php if ($group): ?><span class="group-tag"><?php echo $escape($group); ?></span><?php endif; ?><?php foreach ($itemAspects as $a): ?><span class="aspect-tag" title="<?php echo $escape($a); ?>"><span class="hanja notranslate"><?php echo $aspects[$a]; ?></span><?php echo $escape($a); ?></span><?php endforeach; ?></p>
         <h2 class="card-title"><?php echo $item->link($title); ?></h2>
         <?php if ($body): ?><p class="card-text clamp"><?php echo $escape($body); ?></p><?php endif; ?>
     </li>

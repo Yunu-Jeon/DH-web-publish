@@ -24,7 +24,7 @@
     {
       "id": "group-aspect-count",
       "title": "문화권 × 측면 — 장면 수",
-      "scenario": "세 문화권의 생활문화가 네 측면에 어떻게 퍼져 있는지 한눈에 본다(전시 구성의 균형 점검).",
+      "scenario": "문화권마다 생활문화가 네 측면에 어떻게 퍼져 있는지 한눈에 본다(전시 구성의 균형 점검).",
       "query": "SELECT ?group ?aspect (COUNT(?s) AS ?scenes)\nFROM <GRAPH>\nWHERE {\n  ?s dia:aspect ?aspect ;\n     dcterms:spatial ?g .\n  ?g a foaf:Group ;\n     dcterms:title ?group .\n}\nGROUP BY ?group ?aspect\nORDER BY ?group ?aspect"
     },
     {
