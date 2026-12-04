@@ -25,6 +25,9 @@ services:
       # 이 저장소의 테마·모듈을 그대로 쓴다(docker cp 없이 파일을 고치면 바로 반영)
       - ./omeka-themes/hanppuri:/var/www/html/volume/themes/hanppuri:ro
       - ./omeka-modules/IiifInfo:/var/www/html/volume/modules/IiifInfo:ro
+      # 검색엔진용 파일(AP-그라운딩-한뿌리다른땅/omeka/build_sitemap.py 가 만든다)을 웹 루트에
+      - ./omeka-public/sitemap.xml:/var/www/html/sitemap.xml:ro
+      - ./omeka-public/robots.txt:/var/www/html/robots.txt:ro
 
   omekas_db:
     image: mysql:8.4
