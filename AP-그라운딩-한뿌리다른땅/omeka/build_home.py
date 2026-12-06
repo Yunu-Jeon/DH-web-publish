@@ -134,11 +134,15 @@ def home_html():
     # ⓪ 첫 화면: 어두운 전시실. 가운데 큰 제목과 한 줄 소개, 그 아래 휘어진 벽에 건 사진들.
     #    사진 순서는 테마의 home.js 가 불러올 때마다 섞어서, 가운데(대표) 사진이 새로 고칠 때마다 바뀐다.
     #    검색창은 테마(layout.phtml·home.js)가 소개 문장 바로 아래에 넣는다.
-    out = ['<div class="exhibit">',
+    #    제목 뒤에는 네 측면(食·呼·事·學)을 큰 한자로 아주 옅게 깔아 천천히 떠다니게 한다(장식, 누르는 곳 아님).
+    out = ['<div class="exhibit">', '<div class="exhibit-head">', '<ul class="aspect-ornament" aria-hidden="true">']
+    out += [f'<li><span class="hanja notranslate">{hanja}</span></li>' for value, hanja, key, desc in ASPECTS]
+    out += ['</ul>',
            '<p class="exhibit-site notranslate">한 뿌리, 다른 땅</p>',
            '<h2 class="exhibit-title">같기도 하고,<br>아니 같기도 하고</h2>',
            '<p class="exhibit-lead">세계 여러 땅의 한인들. 한 뿌리에서 흩어져 다른 땅에 자리 잡은 사람들이 '
            '무엇을 먹고, 어떻게 부르고, 일하고, 배웠는지를 문헌 근거와 함께 모았습니다.</p>',
+           '</div>',
            '<ul class="exhibit-gallery">']
     for p in photos:
         meta = " · ".join(x for x in (group_name(p), val(p, "dcterms:date")[:4]) if x)
@@ -161,15 +165,11 @@ def home_html():
             '같은 대상을 문화권마다 다르게 부르는 모습을 나란히 볼 수 있게 했습니다. 각 자료의 근거 문헌과 쪽수는 자료 화면 아래 ‘출처’에 있습니다.</p>'
             f'<p class="intro-more"><a href="{esc(browse(q_refs))}">참고문헌 {sources}편</a></p></div>',
             '</div>']
-    # 소개 글이 말한 네 측면을 그대로 이어 받는 장식(큰 한자 食·呼·事·學, 누르는 곳 아님) → 바로 아래 문화권으로 이어진다
-    out.append('<ul class="aspect-ornament" aria-hidden="true">')
-    for value, hanja, key, desc in ASPECTS:
-        out.append(f'<li><span class="hanja notranslate">{hanja}</span><span class="aspect-name">{esc(value)}</span></li>')
-    out += ['</ul>',
-            '<p class="ornament-note">같은 네 측면이 땅마다 어떻게 달라졌는지, 문화권을 골라 들어가 보세요.</p>',
+    # 소개 끝의 한 줄 안내 → 바로 아래 문화권으로 이어진다
+    out += ['<p class="ornament-note">같은 네 측면이 땅마다 어떻게 달라졌는지, 문화권을 골라 들어가 보세요.</p>',
             '</div>']
 
-    # ② 문화권 카드(→ 그 문화권 자료). 네 측면 장식은 소개 끝에 있다.
+    # ② 문화권 카드(→ 그 문화권 자료). 네 측면 장식은 첫 화면 제목 뒤에 있다.
     #    측면·문화권으로 좁혀 보기는 자료 목록 화면(browse.phtml, ?group=…&aspect=…)이 맡는다. 문화권 카드는 늘어나는 만큼 줄을 바꿔 채운다.
     group_q = lambda gid: {"property[1][property]": SP, "property[1][type]": "res", "property[1][text]": gid}
     gs = groups()

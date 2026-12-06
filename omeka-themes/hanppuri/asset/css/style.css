@@ -447,15 +447,15 @@ html:has(body.site-page-home) { background: var(--bg); }
 }
 @media (prefers-reduced-motion: reduce) { .exhibit-gallery.is-3d > li { transition: none; } }
 /* 생활문화: 네 측면 카드 + 문화권 카드(같은 자료를 두 기준으로). 문화권은 늘어나는 만큼 줄을 바꿔 채운다 */
-/* 네 측면은 장식: 소개 글 끝에 큰 한자 넷을 가로로(누를 수 없음), 한 줄 안내로 문화권에 잇는다 */
+/* 네 측면은 장식: 첫 화면 제목 뒤에 큰 한자 넷을 아주 옅게 깔고 움직임 없이 둔다(누를 수 없음). 소개 끝 한 줄 안내로 문화권에 잇는다 */
 .home-section.home-culture { margin-top: 64px; }
-.aspect-ornament { display: flex; justify-content: center; gap: clamp(28px, 7vw, 96px); margin: 72px 0 0; padding: 0; list-style: none; }
-.ornament-note { margin: 22px auto 0; text-align: center; white-space: nowrap; font-family: var(--font-serif); font-size: 1.05rem; color: var(--ink-2); }
+.exhibit-head { position: relative; isolation: isolate; }
+.aspect-ornament { position: absolute; inset: -60px 0 -20px; z-index: -1; display: flex; justify-content: space-around; align-items: center; margin: 0; padding: 0; list-style: none; pointer-events: none; }
+.ornament-note { margin: 48px auto 0; text-align: center; white-space: nowrap; font-family: var(--font-serif); font-size: 1.05rem; color: var(--ink-2); }
 /* 한 줄에 다 들어가지 않는 좁은 화면만: 반씩 고르게 두 줄로(어중간하게 끊기지 않게) */
-@media (max-width: 640px) { .ornament-note { white-space: normal; word-break: keep-all; text-wrap: balance; font-size: 0.98rem; } }
-.aspect-ornament li { display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--ink-3); cursor: default; user-select: none; }
-.aspect-ornament .hanja { font-family: var(--font-serif); font-weight: 500; font-size: clamp(3rem, 7vw, 5.2rem); line-height: 1; color: var(--ink); opacity: 0.22; }
-.aspect-ornament .aspect-name { font-size: 0.8rem; letter-spacing: 0.1em; }
+@media (max-width: 640px) { .ornament-note { white-space: normal; word-break: keep-all; text-wrap: balance; font-size: 0.98rem; } .aspect-ornament { display: grid; grid-template-columns: 1fr 1fr; place-items: center; align-content: space-around; } }
+.aspect-ornament li { user-select: none; }
+.aspect-ornament .hanja { display: block; font-family: var(--font-serif); font-weight: 500; font-size: clamp(6rem, 18vw, 15rem); line-height: 1; color: var(--ink); opacity: 0.07; }
 .group-grid { display: grid; gap: 28px 24px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); margin: 0; padding: 0; list-style: none; }
 .group-grid > li { display: flex; flex-direction: column; }
 .group-card { display: flex; flex-direction: column; gap: 4px; flex: 1; text-decoration: none; }
@@ -663,13 +663,12 @@ a.assist-card:hover { border-color: var(--accent); }
 /* 측면으로 좁혀 보기(食·呼·事·學, 전체) + 카드의 측면 표시 */
 .aspect-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 14px; }
 .aspect-filter:last-of-type { margin-bottom: 22px; }
-.filter-label { min-width: 4.5em; font-size: 0.82rem; font-weight: 700; letter-spacing: 0.06em; color: var(--ink-3); }
 .aspect-pill { display: inline-flex; align-items: baseline; gap: 6px; padding: 8px 16px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); text-decoration: none; font-size: 0.95rem; }
 .aspect-pill .hanja { font-family: var(--font-serif); font-size: 1.15rem; color: var(--ink-2); }
 .aspect-pill .count { font-size: 0.8rem; color: var(--ink-3); }
 a.aspect-pill:hover { border-color: var(--ink-3); }
-.aspect-pill[aria-current="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
-.aspect-pill[aria-current="true"] .hanja, .aspect-pill[aria-current="true"] .count { color: inherit; opacity: 0.8; }
+.aspect-pill[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.aspect-pill[aria-pressed="true"] .hanja, .aspect-pill[aria-pressed="true"] .count { color: inherit; opacity: 0.8; }
 .aspect-pill.is-empty { opacity: 0.45; }
 .pill-x { margin-left: 2px; font-size: 1rem; line-height: 1; opacity: 0.8; }
 .aspect-tag { display: inline-flex; align-items: baseline; gap: 4px; letter-spacing: 0; font-size: 0.76rem; color: var(--ink-3); }
