@@ -62,12 +62,6 @@ $itemUrl = $item->url();
 // 이용자 제보(아이템 세트 '어휘 제보', 제보하기 페이지의 Collecting 양식): 문헌 근거 자료와 구분해서 보인다
 $isContribution = (bool) array_filter($item->itemSets(), fn ($set) => $set->displayTitle() === '어휘 제보');
 ?>
-<nav class="crumbs" aria-label="위치">
-    <a href="<?php echo $escape($this->currentSite()->url()); ?>">홈</a><span aria-hidden="true">/</span>
-    <a href="<?php echo $escape($this->url('site/resource', ['controller' => 'item', 'action' => 'browse'], true)); ?>">모든 자료</a>
-    <?php if ($template): ?><span aria-hidden="true">/</span>
-    <a href="<?php echo $escape($this->url('site/resource', ['controller' => 'item', 'action' => 'browse'], ['query' => ['resource_template_id' => [$template->id()]]], true)); ?>"><?php echo $escape($template->label()); ?></a><?php endif; ?>
-</nav>
 <header class="resource-head">
     <p class="eyebrow"><?php echo $escape($isContribution ? '이용자 제보 · 어휘' : ($template ? $template->label() : '자료')); ?></p>
     <h1><?php echo $escape($title); ?></h1>

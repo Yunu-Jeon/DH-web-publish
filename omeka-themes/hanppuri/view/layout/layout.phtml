@@ -26,17 +26,7 @@ $userBar = $this->userBar();
 $siteUrl = $site->url();
 $browseUrl = $this->url('site/resource', ['controller' => 'item', 'action' => 'browse'], true);
 $pageSlug = $this->params()->fromRoute('page-slug');
-$controller = $this->params()->fromRoute('__CONTROLLER__');
-$action = $this->params()->fromRoute('action');
-$hasMedia = (bool) $this->params()->fromQuery('has_media');
 $isHome = $pageSlug === 'home';
-// 위치 표시(홈이 아닌 페이지): 홈 › 페이지 제목. 자료 보기 화면은 show.phtml 이 자기 위치 표시를 단다
-$crumb = null;
-if ($pageSlug && !$isHome) {
-    try { $crumb = $this->api()->read('site_pages', ['site' => $site->id(), 'slug' => $pageSlug])->getContent()->title(); } catch (\Exception $e) {}
-} elseif ($controller === 'item' && $action === 'browse') {
-    $crumb = $hasMedia ? '사진' : '모든 자료';
-}
 ?>
 <?php echo $this->doctype(); ?>
 <?php echo $this->htmlElement('html'); ?>
@@ -84,11 +74,6 @@ if ($pageSlug && !$isHome) {
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
             <span>홈으로</span><span class="home-button-site notranslate"><?php echo $escape($siteTitle); ?></span>
         </a>
-        <?php endif; ?>
-        <?php if ($crumb !== null): ?>
-        <nav class="crumbs-bar" aria-label="위치">
-            <a href="<?php echo $escape($siteUrl); ?>">홈</a><span aria-hidden="true">/</span><span aria-current="page"><?php echo $escape($crumb); ?></span>
-        </nav>
         <?php endif; ?>
 
         <main id="content">

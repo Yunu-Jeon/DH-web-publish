@@ -99,10 +99,6 @@ font[style] { background: none !important; box-shadow: none !important; }
 .hero-search { margin: 30px auto 0; }
 body > .hero-search { display: none; }   /* 스크립트가 첫 화면으로 옮기기 전에는 숨김 */
 .browse-search { margin: 4px 0 22px; }
-/* 위치 표시(홈이 아닌 페이지): 홈 / 페이지. 홈으로 단추 아래 */
-.crumbs-bar { max-width: 1200px; margin: 0 auto; padding: 84px 16px 0; display: flex; flex-wrap: wrap; gap: 8px; font-size: 0.86rem; color: var(--ink-3); }
-.crumbs-bar a { color: var(--ink-2); text-decoration: none; }
-.crumbs-bar a:hover { color: var(--ink); text-decoration: underline; }
 
 /* ===== 버튼 ===== */
 .btn, button, [type=submit], a.button { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 999px; padding: 8px 16px; font: inherit; font-size: 0.93rem; cursor: pointer; text-decoration: none; }
@@ -111,7 +107,6 @@ body > .hero-search { display: none; }   /* 스크립트가 첫 화면으로 옮
 
 /* ===== 본문 틀과 패널 ===== */
 main { display: block; max-width: 1200px; margin: 0 auto; padding: 84px 16px 120px; }
-.crumbs-bar + main { padding-top: 20px; }
 .eyebrow { font-size: 0.78rem; letter-spacing: 0.08em; color: var(--ink-3); margin: 0 0 6px; font-weight: 600; }
 .lead { font-size: 1.06rem; color: var(--ink-2); max-width: 46rem; }
 .eyebrow.page-kicker { font-size: clamp(1.05rem, 2vw, 1.3rem); letter-spacing: 0.04em; color: var(--accent); margin-bottom: 10px; }
@@ -276,9 +271,6 @@ a.cite-chip:hover { border-color: var(--accent); color: var(--accent); }
 .pagination .button, .pagination a.button { padding: 4px 12px; }
 
 /* ===== 자료 보기(view/omeka/site/item/show.phtml + view/common/resource-values.phtml) ===== */
-.crumbs { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; font-size: 0.86rem; color: var(--ink-3); }
-.crumbs a { color: var(--ink-2); text-decoration: none; }
-.crumbs a:hover { color: var(--ink); text-decoration: underline; }
 .resource-head h1 { margin-bottom: 0.2em; }
 .legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 16px; }
 .resource-body { padding: 6px 22px; }
