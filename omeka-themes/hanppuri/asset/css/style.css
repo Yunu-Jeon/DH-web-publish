@@ -376,6 +376,8 @@ button.chip:hover { border-color: var(--ink-3); color: var(--ink); }
 /* ===== IIIF 뷰어(자료 보기: 이미지는 Mirador, PDF 는 Universal Viewer) ===== */
 .viewer { margin: 0 0 20px; }
 .viewer > div:first-child, .viewer .mirador, .viewer .universal-viewer { border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow); background: #000; }
+/* 뷰어(Mirador 등) 안쪽 막대들의 z-index(1100~)가 떠 있는 "홈으로" 단추 위로 올라오지 않게 뷰어를 한 층으로 묶는다 */
+.viewer > div:first-child, .viewer .mirador, .viewer .universal-viewer { isolation: isolate; }
 .viewer-note { margin: 8px 4px 0; }
 /* Mirador 의 뷰어 영역도 <main> 이라 위의 페이지용 main 규칙(폭 제한·가운데 여백·아래 120px)이 걸린다 → 풀어 준다 */
 main.mirador-viewer { max-width: none; margin: 0; padding: 0; }
