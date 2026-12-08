@@ -54,7 +54,6 @@ SUCCESS = """<p>제보해 주셔서 고맙습니다. 검수를 거쳐 ‘이용�
 
 def prompts():
     group_q = f"resource_template_id[]={tid('문화권')}"
-    concept_q = f"resource_template_id[]={tid('생활 대상')}"
     def prop(term, text, input_type, required=False, query=None):
         p = {"o-module-collecting:type": "property", "o:property": {"o:id": pid(term)},
              "o-module-collecting:text": text, "o-module-collecting:input_type": input_type,
@@ -67,7 +66,8 @@ def prompts():
         prop("dcterms:title", "말·호칭 (예: 짐치)", "text", True),
         prop("dia:gloss", "뜻 — 무엇을 가리키는 말인가요?", "textarea", True),
         prop("dcterms:spatial", "어느 문화권에서 쓰던 말인가요?", "item", True, group_q),
-        prop("dia:denotes", "가리키는 생활 대상(목록에 있으면)", "item", False, concept_q),
+        # 고르는 목록이 아니라 짧게 적는 칸: 제보자가 아는 이름 그대로 받고, 검수할 때 생활 대상 자료에 잇는다
+        prop("dia:denotes", "가리키는 생활 대상 (예: 김치, 국수, 성냥)", "text"),
         prop("dcterms:coverage", "쓰던 곳 (예: 우즈베키스탄 타슈켄트, 오사카 이쿠노)", "text"),
         prop("dcterms:temporal", "쓰던 때 (예: 1970년대, 할머니 세대)", "text"),
         prop("dcterms:description", "어떻게 알게 되었나요? 예문이나 기억을 적어 주세요", "textarea"),
